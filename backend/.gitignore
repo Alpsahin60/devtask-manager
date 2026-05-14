@@ -6,6 +6,13 @@ dist/
 
 # Environment variables — NEVER commit this!
 .env
+.env.local
+
+# Auth-Token exports / curl cookie jars — never commit
+# (broad .txt match is intentional: this folder never holds .txt content)
+*.txt
+cookies*.txt
+admin_cookies*.txt
 
 # Logs
 *.log
