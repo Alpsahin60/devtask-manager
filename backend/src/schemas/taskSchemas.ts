@@ -4,16 +4,25 @@ import { z } from 'zod';
 // Routes apply these via the validate middleware; controllers consume
 // the inferred types and trust the already-validated req.body shape.
 
-export const createTaskSchema = z.object({
-  title: z.string().min(1).max(100),
-  description: z.string().max(500).optional(),
-  status: z.enum(['todo', 'in-progress', 'done']).default('todo'),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  deadline: z.string().datetime({ offset: true }).optional(),
+const taskFields = z.object({
+  title: z.string().trim().min(1).max(100),
+  description: z.string().max(500),
+  status: z.enum(['todo', 'in-progress', 'done']),
+  priority: z.enum(['low', 'medium', 'high']),
+  deadline: z.string().datetime({ offset: true }),
+});
+
+export const createTaskSchema = taskFields.extend({
+  description: taskFields.shape.description.optional(),
+  status: taskFields.shape.status.default('todo'),
+  priority: taskFields.shape.priority.default('medium'),
+  deadline: taskFields.shape.deadline.optional(),
 });
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
-export const updateTaskSchema = createTaskSchema.partial();
+// Built from the plain fields: defaults would otherwise overwrite values the
+// client did not send, e.g. the priority when a card is only moved.
+export const updateTaskSchema = taskFields.partial();
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
 // Restricts the list filters to known values, so query operators such as
