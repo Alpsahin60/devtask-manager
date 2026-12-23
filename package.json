@@ -20,7 +20,7 @@
     "lint:backend": "cd backend && npm run lint",
     "format:backend": "cd backend && npm run format",
     "clean": "rm -rf node_modules frontend/node_modules backend/node_modules frontend/.next backend/dist",
-    "type-check": "cd frontend && npx tsc --noEmit && cd ../backend && npx tsc --noEmit",
+    "type-check": "cd frontend && npx next typegen && npx tsc --noEmit && cd ../backend && npx tsc --noEmit",
     "test": "npm test -w frontend && npm test -w backend"
   },
   "devDependencies": {
