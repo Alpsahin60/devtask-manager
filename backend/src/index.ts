@@ -5,8 +5,8 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 
 import { connectDatabase } from './config/database';
-import { assertSecureConfig, trustedProxyHops } from './config/security';
-import { errorHandler } from './middleware/errorMiddleware';
+import { assertSecureConfig, isProduction, trustedProxyHops } from './config/security';
+import { AppError, errorHandler } from './middleware/errorMiddleware';
 import { 
   securityHeaders, 
   httpsEnforcer, 
@@ -36,27 +36,9 @@ app.use(securityHeaders);
 // Request size limiting to prevent large payload attacks
 app.use(requestSizeLimiter('10mb'));
 
-// CORS: allow requests from configured frontend origins
-const allowedOrigins = (process.env.CLIENT_URL ?? 'http://localhost:3000')
-  .split(',')
-  .map((o) => o.trim());
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. curl, Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error(`CORS: origin ${origin} not allowed`));
-      }
-    },
-    credentials: true, // required for cookies to be sent cross-origin
-  })
-);
-
+// Before CORS, so that rejected origins count as well.
 // Rate limiting is only applied in production — no interference during development
-if (process.env.NODE_ENV === 'production') {
+if (isProduction()) {
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 100, // limit each IP to 100 requests per windowMs
@@ -88,6 +70,25 @@ if (process.env.NODE_ENV === 'production') {
   app.use('/api/auth/forgot-password', passwordResetLimiter);
   app.use('/api/auth/reset-password', passwordResetLimiter);
 }
+
+// CORS: allow requests from configured frontend origins
+const allowedOrigins = (process.env.CLIENT_URL ?? 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. curl, Postman)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new AppError('Origin not allowed', 403));
+      }
+    },
+    credentials: true, // required for cookies to be sent cross-origin
+  })
+);
 
 // ─── Body Parsing ─────────────────────────────────────────────────────────────
 
@@ -129,7 +130,7 @@ const start = async (): Promise<void> => {
 
   app.listen(PORT, () => {
     console.log(`🚀 Server running on http://localhost:${PORT}`);
-    console.log(`🌍 Environment: ${process.env.NODE_ENV ?? 'development'}`);
+    console.log(`🌍 Environment: ${process.env.NODE_ENV ?? 'production'}`);
   });
 };
 

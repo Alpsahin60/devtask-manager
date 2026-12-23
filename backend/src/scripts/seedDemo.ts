@@ -249,10 +249,8 @@ export const seedDemo = async (
       isDemo: true,
     });
   } else if (!demoUser.isDemo) {
-    // Recover the isDemo flag in case an older revision created the user
-    // without it. Owner-isolation is unaffected because the email is unique.
-    demoUser.isDemo = true;
-    await demoUser.save();
+    // The seed deletes all data of this account, so never take over a real one.
+    throw new Error(`${DEMO_EMAIL} belongs to a regular account. Set DEMO_USER_EMAIL to another address.`);
   }
 
   const ownerId = demoUser._id;

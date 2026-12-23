@@ -3,7 +3,7 @@
 import { useState, useEffect, createContext, useContext } from 'react';
 import { useRouter } from 'next/navigation';
 import { User } from '@/types';
-import { authApi, setAccessToken } from '@/lib/api';
+import { authApi, refreshSession, setAccessToken } from '@/lib/api';
 
 interface AuthContextValue {
   user: User | null;
@@ -27,11 +27,12 @@ export const useAuthProvider = (): AuthContextValue => {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
-  // On mount: try to restore session via /auth/me
-  // The interceptor will NOT retry this with /auth/refresh — it fails silently on 401
+  // The access token lives in memory only. After a reload the refresh cookie
+  // has to provide a new one before the profile can be loaded.
   useEffect(() => {
     const restoreSession = async () => {
       try {
+        await refreshSession();
         const { data } = await authApi.me();
         if (data.data?.user) setUser(data.data.user);
       } catch {
@@ -72,10 +73,13 @@ export const useAuthProvider = (): AuthContextValue => {
   };
 
   const logout = async () => {
-    await authApi.logout();
-    setAccessToken(null);
-    setUser(null);
-    router.push('/login');
+    try {
+      await authApi.logout();
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+      router.push('/login');
+    }
   };
 
   return { user, isLoading, login, register, demoLogin, logout };

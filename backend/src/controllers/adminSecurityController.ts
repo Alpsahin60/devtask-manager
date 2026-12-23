@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { SecurityService } from '../services/SecurityService';
-import { TokenBlacklistService, IBlacklistedToken } from '../models/BlacklistedToken';
+import { TokenBlacklistService } from '../models/BlacklistedToken';
 import { User } from '../models/User';
+import { adminEmails } from '../config/security';
 import { AuthRequest } from '../types';
 import { AppError } from '../middleware/errorMiddleware';
 import type {
@@ -64,12 +65,7 @@ export const requireAdmin = async (req: AuthRequest, _res: Response, next: NextF
     }
 
     // Admin rights come only from ADMIN_EMAILS. Demo accounts never qualify.
-    const adminEmails = (process.env.ADMIN_EMAILS ?? '')
-      .split(',')
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean);
-
-    if (user.isDemo || !adminEmails.includes(user.email)) {
+    if (user.isDemo || !adminEmails().includes(user.email)) {
       throw new AppError('Admin access required', 403);
     }
 
@@ -171,7 +167,7 @@ export const getBlacklistedTokens = async (req: Request, res: Response, next: Ne
   try {
     const query = req.query as unknown as BlacklistQueryInput;
 
-    const tokens = await getBlacklistedTokensWithFilter(query);
+    const tokens = await TokenBlacklistService.list(query);
 
     res.status(200).json({
       success: true,
@@ -224,7 +220,6 @@ export const performUserAction = async (req: AuthRequest, res: Response, next: N
         break;
 
       case 'force-logout': {
-        // Refresh tokens stop working at once; access tokens expire on their own.
         targetUser.sessionsInvalidBefore = new Date();
         await targetUser.save();
         result = { sessionsRevoked: true };
@@ -332,20 +327,6 @@ function getEventSeverity(eventType: string): 'low' | 'medium' | 'high' | 'criti
   };
 
   return severityMap[eventType] || 'medium';
-}
-
-/**
- * Get blacklisted tokens with filtering
- */
-async function getBlacklistedTokensWithFilter(
-  query: BlacklistQueryInput
-): Promise<IBlacklistedToken[]> {
-  // This would be implemented with the BlacklistedToken model
-  // For now, returning a placeholder
-  return TokenBlacklistService.getUserBlacklistedTokens(
-    query.userId || '',
-    query.limit
-  );
 }
 
 /**

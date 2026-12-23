@@ -67,6 +67,11 @@ const sprintSchema = new Schema<ISprintDocument>(
 
 // Compound indexes for the two main query shapes
 sprintSchema.index({ owner: 1, status: 1 });
+// One active sprint per user, also when two requests arrive at the same time
+sprintSchema.index(
+  { owner: 1, status: 1 },
+  { name: 'one_active_sprint', unique: true, partialFilterExpression: { status: 'active' } }
+);
 sprintSchema.index({ owner: 1, startDate: -1 });
 
 sprintSchema.path('endDate').validate(function (this: ISprintDocument, value: Date) {

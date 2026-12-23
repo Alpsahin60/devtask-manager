@@ -1,15 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
+import bcrypt from 'bcryptjs';
 import { User } from '../models/User';
+import { adminEmails, isProduction } from '../config/security';
+import { isSessionRevoked } from '../middleware/authMiddleware';
 import {
   generateAccessToken,
   generateRefreshToken,
   verifyRefreshToken,
+  verifyRefreshTokenSignature,
   getTokenExpiration,
 } from '../utils/jwt';
 import { AppError } from '../middleware/errorMiddleware';
 import { SecurityService } from '../services/SecurityService';
 import { TokenBlacklistService } from '../models/BlacklistedToken';
-import { AuthRequest } from '../types';
+import { AuthRequest, JwtPayload } from '../types';
 import type { RegisterInput, LoginInput } from '../schemas/authSchemas';
 
 // Validation schemas live in schemas/authSchemas.ts — single source of truth.
@@ -20,11 +24,14 @@ import type { RegisterInput, LoginInput } from '../schemas/authSchemas';
 
 const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,       // not accessible via JS — protects against XSS
-  secure: process.env.NODE_ENV === 'production', // HTTPS only in prod
+  secure: isProduction(), // HTTPS only in prod
   sameSite: 'strict' as const, // CSRF protection
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
   path: '/api/auth',   // cookie only sent to auth endpoints
 };
+
+// Compared when the e-mail is unknown, so both cases take equally long.
+const DUMMY_HASH = bcrypt.hashSync('no such account', 12);
 
 // ─── Controllers ─────────────────────────────────────────────────────────────
 
@@ -51,8 +58,10 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       throw new AppError('Suspicious activity detected. Please try again later.', 429);
     }
 
+    // An address listed in ADMIN_EMAILS but not registered yet must not be free
+    // for the first visitor to claim.
     const existingUser = await User.findOne({ email });
-    if (existingUser) {
+    if (existingUser || adminEmails().includes(email)) {
       await SecurityService.logEvent({
         eventType: 'registration_failed',
         userId: undefined,
@@ -114,6 +123,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     const user = await User.findOne({ email }).select('+password +loginAttempts +lockedUntil +isLocked');
     
     if (!user) {
+      await bcrypt.compare(password, DUMMY_HASH);
       // Log failed attempt even for non-existent users (prevents user enumeration detection)
       await SecurityService.logEvent({
         email,
@@ -139,10 +149,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       // Increment failed login attempts
-      await user.incLoginAttempts();
-      
-      // Check if account got locked after this attempt
-      const isNowLocked = user.loginAttempts + 1 >= 5;
+      const isNowLocked = await user.incLoginAttempts();
       
       await SecurityService.logEvent({
         userId: user._id.toString(),
@@ -202,93 +209,63 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
 
 /**
  * POST /api/auth/refresh
- * Issues a new access token using the httpOnly refresh token cookie with security logging.
+ * Exchanges the refresh cookie for a new access token and a new refresh
+ * cookie. Each refresh token works once. If an old one shows up again, it may
+ * have been stolen, so all sessions of the account end.
  */
 export const refresh = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const token = req.cookies?.refreshToken as string | undefined;
+    const token: unknown = req.cookies?.refreshToken;
+    if (typeof token !== 'string') throw new AppError('No refresh token provided', 401);
+
     const clientInfo = SecurityService.getClientInfo(req);
-
-    if (!token) {
+    const reject = async (reason: string, userId?: string): Promise<never> => {
       await SecurityService.logEvent({
+        ...clientInfo,
         eventType: 'token_refresh_failed',
-        userId: undefined,
-        email: undefined,
-        ipAddress: clientInfo.ipAddress,
-        userAgent: clientInfo.userAgent,
-        details: { reason: 'No refresh token provided' }
+        userId,
+        details: { reason },
       });
-      throw new AppError('No refresh token provided', 401);
-    }
-
-    try {
-      const decoded = await verifyRefreshToken(token);
-      const user = await User.findById(decoded.userId);
-      
-      if (!user) {
-        await SecurityService.logEvent({
-          eventType: 'token_refresh_failed',
-          userId: decoded.userId,
-          email: undefined,
-          ipAddress: clientInfo.ipAddress,
-          userAgent: clientInfo.userAgent,
-          details: { reason: 'User not found' }
-        });
-        throw new AppError('User not found', 401);
-      }
-
-      // Reject sessions that an admin has ended (forced logout / lock)
-      if (
-        user.sessionsInvalidBefore &&
-        (decoded.iat ?? 0) * 1000 < user.sessionsInvalidBefore.getTime()
-      ) {
-        throw new AppError('Session has been revoked', 401);
-      }
-
-      // Check for suspicious activity first
-      const isSuspicious = await SecurityService.checkSuspiciousActivity(user.email, clientInfo.ipAddress);
-      if (isSuspicious) {
-        await SecurityService.logEvent({
-          eventType: 'token_refresh_blocked',
-          userId: user._id.toString(),
-          email: user.email,
-          ipAddress: clientInfo.ipAddress,
-          userAgent: clientInfo.userAgent,
-          details: { reason: 'Suspicious activity detected' }
-        });
-        throw new AppError('Suspicious activity detected. Please try again later.', 429);
-      }
-
-      const payload = { userId: user._id.toString(), email: user.email, isDemo: user.isDemo };
-      const accessToken = generateAccessToken(payload);
-
-      // Log successful token refresh
-      await SecurityService.logEvent({
-        eventType: 'token_refresh_success',
-        userId: user._id.toString(),
-        email: user.email,
-        ipAddress: clientInfo.ipAddress,
-        userAgent: clientInfo.userAgent,
-        details: { refreshTime: new Date() }
-      });
-
-      res.status(200).json({
-        success: true,
-        message: 'Token refreshed',
-        data: { accessToken },
-      });
-    } catch (tokenError: unknown) {
-      const errorMessage = tokenError instanceof Error ? tokenError.message : String(tokenError);
-      await SecurityService.logEvent({
-        eventType: 'token_refresh_failed',
-        userId: undefined,
-        email: undefined,
-        ipAddress: clientInfo.ipAddress,
-        userAgent: clientInfo.userAgent,
-        details: { reason: 'Invalid refresh token', error: errorMessage }
-      });
+      res.clearCookie('refreshToken', { path: REFRESH_COOKIE_OPTIONS.path });
       throw new AppError('Invalid refresh token', 401);
+    };
+
+    let decoded: JwtPayload;
+    try {
+      decoded = verifyRefreshTokenSignature(token);
+    } catch {
+      return await reject('Invalid or expired token');
     }
+
+    const user = await User.findById(decoded.userId);
+    if (!user) return await reject('User not found');
+    const userId = user._id.toString();
+    if (isSessionRevoked(decoded, user)) return await reject('Session revoked', userId);
+
+    const use = await TokenBlacklistService.consumeRefreshToken(
+      token,
+      userId,
+      getTokenExpiration(token)
+    );
+    if (use === 'reused') {
+      // The demo account is shared, one visitor must not end everyone's session.
+      if (!user.isDemo) {
+        await User.updateOne({ _id: user._id }, { sessionsInvalidBefore: new Date() });
+      }
+      return await reject('Refresh token used twice', userId);
+    }
+
+    const payload = { userId, email: user.email, isDemo: user.isDemo };
+    const accessToken = generateAccessToken(payload);
+    res.cookie('refreshToken', generateRefreshToken(payload), REFRESH_COOKIE_OPTIONS);
+
+    await SecurityService.logEvent({
+      ...clientInfo,
+      eventType: 'token_refresh_success',
+      userId,
+      email: user.email,
+    });
+    res.status(200).json({ success: true, message: 'Token refreshed', data: { accessToken } });
   } catch (error) {
     next(error);
   }
@@ -308,7 +285,7 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
     // Try to get user info from refresh token if available
     if (refreshToken) {
       try {
-        const decoded = await verifyRefreshToken(refreshToken);
+        const decoded = await verifyRefreshToken(String(refreshToken));
         const user = await User.findById(decoded.userId);
         if (user) {
           userId = user._id.toString();
@@ -344,14 +321,14 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
             }
           }
         }
-      } catch (tokenError) {
+      } catch {
         // Token invalid or expired, but still proceed with logout
-        console.warn('Invalid refresh token during logout:', tokenError);
       }
     }
 
-    // Log logout event
-    await SecurityService.logEvent({
+    // Without a valid session there is nothing to record. Otherwise anyone
+    // could fill the log.
+    if (userId) await SecurityService.logEvent({
       eventType: 'logout_success',
       userId: userId || undefined,
       email: userEmail || undefined,

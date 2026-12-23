@@ -1,12 +1,14 @@
 # Backend Deployment-Options — DevTask Manager
 
 > Erstellt: 2026-05-19
-> Stack: Node.js + Express 4 + Mongoose 8 + MongoDB Atlas
+> Stack: Node.js + Express 4 + Mongoose 9 + MongoDB Atlas
 > Zweck: Vergleich der drei kuratierten Hosting-Optionen fuer den Backend-Service, plus Empfehlung. **Kein aktives Deployment** — User-Konten und Env-Vars sind separat zu konfigurieren.
 
 ## Aktueller Zustand
 
-- `.env.example` vorhanden mit allen relevanten Vars (`PORT`, `NODE_ENV`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `CLIENT_URL`)
+- `.env.example` vorhanden mit allen relevanten Vars (`PORT`, `NODE_ENV`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `CLIENT_URL`, `ADMIN_EMAILS`, `TRUST_PROXY`)
+- **`TRUST_PROXY` ist in Produktion Pflicht**: Anzahl Reverse Proxies vor dem Backend, bei den Anbietern unten in der Regel `1`. Sonst teilen sich alle Besucher ein Rate-Limit, und das Backend startet nicht.
+- **Frontend und API unter derselben Hauptdomain betreiben** (z. B. `app.example.ch` und `api.example.ch`). Das Refresh-Cookie ist `SameSite=Strict` und wird zwischen `vercel.app` und `railway.app` nicht gesendet.
 - **Keine Deployment-Configs** vorhanden: kein `Procfile`, kein `railway.json`, kein `vercel.json`, kein `render.yaml`
 - Build-Skript funktioniert: `npm run build` → `tsc` → `dist/index.js`
 - Start-Skript: `npm start` → `node dist/index.js`

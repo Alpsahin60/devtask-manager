@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import { isProduction } from '../config/security';
 
 /**
  * Enhanced Security Middleware
@@ -30,7 +31,7 @@ const cspOptions = {
  */
 export const securityHeaders = helmet({
   // Content Security Policy
-  contentSecurityPolicy: process.env.NODE_ENV === 'production' ? cspOptions : false,
+  contentSecurityPolicy: isProduction() ? cspOptions : false,
   
   // X-DNS-Prefetch-Control: Controls DNS prefetching
   dnsPrefetchControl: { allow: false },
@@ -64,7 +65,7 @@ export const securityHeaders = helmet({
   xssFilter: true,
   
   // Additional security headers
-  crossOriginEmbedderPolicy: process.env.NODE_ENV === 'production',
+  crossOriginEmbedderPolicy: isProduction(),
   crossOriginOpenerPolicy: { policy: 'same-origin' },
   crossOriginResourcePolicy: { policy: 'same-site' },
 });
@@ -74,7 +75,7 @@ export const securityHeaders = helmet({
  * Redirects HTTP requests to HTTPS in production
  */
 export const httpsEnforcer = (req: Request, res: Response, next: NextFunction): void => {
-  if (process.env.NODE_ENV === 'production') {
+  if (isProduction()) {
     // Check if request is not secure
     if (!req.secure && req.get('X-Forwarded-Proto') !== 'https') {
       return res.redirect(301, `https://${req.get('Host')}${req.url}`);
@@ -163,29 +164,3 @@ function parseSize(size: string): number {
   
   return value * units[unit];
 }
-
-/**
- * IP Whitelist Middleware
- * Restricts access based on IP addresses (for admin endpoints)
- */
-export const ipWhitelist = (allowedIPs: string[]) => {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    const clientIP = req.ip || req.connection.remoteAddress || req.socket.remoteAddress;
-    
-    if (process.env.NODE_ENV === 'development') {
-      // Allow all IPs in development
-      return next();
-    }
-    
-    if (!clientIP || !allowedIPs.includes(clientIP)) {
-      res.status(403).json({
-        success: false,
-        error: 'Access denied',
-        message: 'Your IP address is not authorized to access this resource',
-      });
-      return;
-    }
-    
-    next();
-  };
-};

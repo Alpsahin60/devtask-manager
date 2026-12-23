@@ -1,5 +1,6 @@
 import { Request } from 'express';
 import type { QueryFilter, Types } from 'mongoose';
+import { isProduction } from '../config/security';
 import { SecurityEvent, ISecurityEvent, ISecurityEventDocument } from '../models/SecurityEvent';
 
 export interface SecurityEventData {
@@ -58,6 +59,9 @@ type SuspiciousActivityRow = {
   details?: Record<string, unknown> | string;
 };
 
+const MAX_USER_AGENT_LENGTH = 256;
+const MAX_FAILURES_PER_ADDRESS = 5;
+
 /**
  * Security Service for logging and monitoring security events
  */
@@ -76,7 +80,7 @@ export class SecurityService {
       console.log(`[SECURITY] ${new Date().toISOString()} - ${eventData.eventType}: ${eventData.email || 'unknown'} from ${eventData.ipAddress}`);
       
       // In production, you might want to send to external monitoring service
-      if (process.env.NODE_ENV === 'production' && eventData.eventType === 'suspicious_activity') {
+      if (isProduction() && eventData.eventType === 'suspicious_activity') {
         console.warn(`[SECURITY ALERT] Suspicious activity detected: ${eventData.details}`);
       }
     } catch (error) {
@@ -90,67 +94,48 @@ export class SecurityService {
    */
   static getClientInfo(req: Request): { ipAddress: string; userAgent?: string } {
     return {
-      ipAddress: req.ip || req.connection.remoteAddress || req.headers['x-forwarded-for'] as string || 'unknown',
-      userAgent: req.get('User-Agent') || 'unknown',
+      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
+      userAgent: (req.get('User-Agent') || 'unknown').slice(0, MAX_USER_AGENT_LENGTH),
     };
   }
 
   /**
-   * Check for suspicious login patterns
+   * Blocks further attempts for one account from one address after several
+   * failures since the last successful login. Failures from other addresses
+   * are only reported: blocking on them would let anyone lock out an account.
    */
   static async checkSuspiciousActivity(email: string, ipAddress: string): Promise<boolean> {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    
-    // Check for multiple failed attempts from same IP
+    const lastSuccess = await SecurityEvent.findOne({
+      email,
+      ipAddress,
+      eventType: 'login_success',
+      timestamp: { $gte: oneHourAgo },
+    }).sort({ timestamp: -1 });
+    const since = lastSuccess?.timestamp ?? oneHourAgo;
+
     const failedAttempts = await SecurityEvent.countDocuments({
       email,
       ipAddress,
       eventType: 'login_failure',
-      timestamp: { $gte: oneHourAgo },
+      timestamp: { $gt: since },
     });
-
-    // Check for attempts from multiple IPs for same email
     const distinctIPs = await SecurityEvent.distinct('ipAddress', {
       email,
       eventType: 'login_failure',
       timestamp: { $gte: oneHourAgo },
     });
 
-    const isSuspicious = failedAttempts >= 3 || distinctIPs.length >= 3;
-
-    if (isSuspicious) {
+    const blocked = failedAttempts >= MAX_FAILURES_PER_ADDRESS;
+    if (blocked || distinctIPs.length >= 3) {
       await this.logEvent({
         email,
         ipAddress,
         eventType: 'suspicious_activity',
-        details: `Multiple failed login attempts: ${failedAttempts} attempts from ${distinctIPs.length} different IPs`,
+        details: `${failedAttempts} failed logins from this address, ${distinctIPs.length} addresses in total`,
       });
     }
-
-    return isSuspicious;
-  }
-
-  /**
-   * Get recent security events for a user
-   */
-  static async getUserSecurityEvents(userId: string, limit: number = 10) {
-    return SecurityEvent.find({ userId })
-      .sort({ timestamp: -1 })
-      .limit(limit)
-      .select('eventType ipAddress userAgent timestamp');
-  }
-
-  /**
-   * Clean old security events (for GDPR compliance)
-   */
-  static async cleanOldEvents(daysToKeep: number = 90): Promise<void> {
-    const cutoffDate = new Date(Date.now() - daysToKeep * 24 * 60 * 60 * 1000);
-    
-    const result = await SecurityEvent.deleteMany({
-      timestamp: { $lt: cutoffDate },
-    });
-
-    console.log(`[SECURITY] Cleaned ${result.deletedCount} old security events`);
+    return blocked;
   }
 
   /**

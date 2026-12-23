@@ -5,7 +5,7 @@ import { z } from 'zod';
 // the inferred types and trust the already-validated req.body shape.
 
 export const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters').max(50, 'Name too long'),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50, 'Name too long'),
   email: z.string().email('Invalid email format').toLowerCase(),
   password: z
     .string()

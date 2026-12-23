@@ -1,7 +1,16 @@
 import { Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
-import { AuthRequest } from '../types';
+import { AuthRequest, JwtPayload } from '../types';
 import { AppError } from './errorMiddleware';
+import { User } from '../models/User';
+
+/** True if an admin ended the session after this token was issued. */
+export const isSessionRevoked = (
+  token: JwtPayload,
+  account: { sessionsInvalidBefore?: Date }
+): boolean =>
+  !!account.sessionsInvalidBefore &&
+  (token.iat ?? 0) * 1000 < account.sessionsInvalidBefore.getTime();
 
 /**
  * Protects routes by verifying the JWT access token with blacklist checking.
@@ -11,7 +20,8 @@ import { AppError } from './errorMiddleware';
  * 2. httpOnly cookie: "accessToken"
  *
  * On success, attaches the decoded payload to req.user so controllers
- * can identify the requesting user without another DB call.
+ * can identify the requesting user. Ended sessions and deleted accounts are
+ * rejected at once, not only when the token expires.
  */
 export const protect = async (req: AuthRequest, _res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -24,8 +34,8 @@ export const protect = async (req: AuthRequest, _res: Response, next: NextFuncti
     }
 
     // Fall back to httpOnly cookie
-    if (!token && req.cookies?.accessToken) {
-      token = req.cookies.accessToken as string;
+    if (!token && typeof req.cookies?.accessToken === 'string') {
+      token = req.cookies.accessToken;
     }
 
     if (!token) {
@@ -34,6 +44,10 @@ export const protect = async (req: AuthRequest, _res: Response, next: NextFuncti
 
     // Enhanced verification with blacklist checking
     const decoded = await verifyAccessToken(token);
+    const account = await User.findById(decoded.userId).select('sessionsInvalidBefore');
+    if (!account || isSessionRevoked(decoded, account)) {
+      throw new AppError('Authentication failed — session has ended', 401);
+    }
     req.user = decoded;
     next();
   } catch (error: unknown) {

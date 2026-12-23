@@ -13,7 +13,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const createSprintSchema = z
   .object({
-    name: z.string().min(1, 'Sprint name is required').max(100, 'Sprint name too long'),
+    name: z.string().trim().min(1, 'Sprint name is required').max(100, 'Sprint name too long'),
     goal: z.string().max(500, 'Sprint goal too long').optional(),
     startDate: z.string().datetime({ offset: true }),
     endDate: z.string().datetime({ offset: true }),
@@ -39,7 +39,7 @@ export type CreateSprintInput = z.infer<typeof createSprintSchema>;
 // body alone does not contain the full picture.
 export const updateSprintSchema = z
   .object({
-    name: z.string().min(1).max(100).optional(),
+    name: z.string().trim().min(1).max(100).optional(),
     goal: z.string().max(500).optional(),
     startDate: z.string().datetime({ offset: true }).optional(),
     endDate: z.string().datetime({ offset: true }).optional(),

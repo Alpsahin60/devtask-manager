@@ -1,4 +1,4 @@
-import mongoose, { Schema, Document, UpdateQuery } from 'mongoose';
+import mongoose, { Schema, Document } from 'mongoose';
 import bcrypt from 'bcryptjs';
 
 export interface IUserDocument extends Document {
@@ -23,7 +23,7 @@ export interface IUserDocument extends Document {
   updatedAt: Date;
   // Instance methods
   comparePassword(candidatePassword: string): Promise<boolean>;
-  incLoginAttempts(): Promise<void>;
+  incLoginAttempts(): Promise<boolean>;
   isAccountLocked(): boolean;
   resetLoginAttempts(): Promise<void>;
   unlockAccount(): Promise<void>;
@@ -126,34 +126,31 @@ const LOCK_TIME = 15 * 60 * 1000; // 15 minutes in milliseconds
 
 // Virtual property to check if account is currently locked
 userSchema.methods.isAccountLocked = function(): boolean {
-  return !!(this.lockedUntil && this.lockedUntil > Date.now());
+  return !!(this.lockedUntil && this.lockedUntil > new Date());
 };
 
-// Increment login attempts and lock account if max attempts exceeded
-userSchema.methods.incLoginAttempts = async function(): Promise<void> {
-  // Check if account was previously locked and lock time has expired
-  if (this.lockedUntil && this.lockedUntil < Date.now()) {
-    return this.updateOne({
-      $unset: { lockedUntil: 1 },
-      $set: { loginAttempts: 1, lastFailedLogin: Date.now() }
-    });
+// Counts a failed login and locks the account at the limit. The database does
+// the counting, so parallel attempts cannot slip past it.
+userSchema.methods.incLoginAttempts = async function(): Promise<boolean> {
+  const users = this.model() as mongoose.Model<IUserDocument>;
+  if (this.lockedUntil && this.lockedUntil < new Date()) {
+    await users.updateOne(
+      { _id: this._id, lockedUntil: this.lockedUntil },
+      { $unset: { lockedUntil: 1 }, $set: { loginAttempts: 0, isLocked: false } }
+    );
   }
+  const updated = await users.findByIdAndUpdate(
+    this._id,
+    { $inc: { loginAttempts: 1 }, $set: { lastFailedLogin: new Date() } },
+    { returnDocument: 'after' }
+  );
+  if (!updated || updated.loginAttempts < MAX_LOGIN_ATTEMPTS) return false;
 
-  const updates: UpdateQuery<IUserDocument> = {
-    $inc: { loginAttempts: 1 },
-    $set: { lastFailedLogin: new Date() }
-  };
-
-  // Lock account after max attempts
-  if (this.loginAttempts + 1 >= MAX_LOGIN_ATTEMPTS && !this.isAccountLocked()) {
-    updates.$set = {
-      ...updates.$set,
-      lockedUntil: new Date(Date.now() + LOCK_TIME),
-      isLocked: true,
-    };
-  }
-
-  return this.updateOne(updates);
+  await users.updateOne(
+    { _id: this._id },
+    { $set: { lockedUntil: new Date(Date.now() + LOCK_TIME), isLocked: true } }
+  );
+  return true;
 };
 
 // Reset login attempts after successful login

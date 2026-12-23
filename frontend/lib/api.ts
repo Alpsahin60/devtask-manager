@@ -11,8 +11,10 @@ import {
   RetroGrouped,
 } from '@/types';
 
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api';
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api',
+  baseURL: BASE_URL,
   withCredentials: true, // sends httpOnly cookies automatically
 });
 
@@ -33,6 +35,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Each refresh token works once, so parallel requests share a single refresh.
+let pendingRefresh: Promise<string> | null = null;
+
+export const refreshSession = (): Promise<string> => {
+  pendingRefresh ??= axios
+    .post<ApiResponse<{ accessToken: string }>>(`${BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+    .then(({ data }) => {
+      if (!data.data?.accessToken) throw new Error('No access token in the response');
+      setAccessToken(data.data.accessToken);
+      return data.data.accessToken;
+    })
+    .finally(() => {
+      pendingRefresh = null;
+    });
+  return pendingRefresh;
+};
+
 // These endpoints must never trigger a token refresh retry — doing so causes infinite loops
 const NO_RETRY_URLS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/me'];
 
@@ -50,16 +69,8 @@ api.interceptors.response.use(
     if (shouldRetry) {
       originalRequest._retry = true;
       try {
-        const { data } = await axios.post<ApiResponse<{ accessToken: string }>>(
-          `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api'}/auth/refresh`,
-          {},
-          { withCredentials: true }
-        );
-        if (data.data?.accessToken) {
-          setAccessToken(data.data.accessToken);
-          originalRequest.headers.Authorization = `Bearer ${data.data.accessToken}`;
-          return api(originalRequest);
-        }
+        originalRequest.headers.Authorization = `Bearer ${await refreshSession()}`;
+        return await api(originalRequest);
       } catch {
         setAccessToken(null);
         if (typeof window !== 'undefined' &&

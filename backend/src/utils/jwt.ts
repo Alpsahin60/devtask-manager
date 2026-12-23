@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { JwtPayload } from '../types';
 import { TokenBlacklistService } from '../models/BlacklistedToken';
@@ -12,7 +13,7 @@ export const generateAccessToken = (payload: JwtPayload): string => {
 
   if (!secret) throw new Error('JWT_ACCESS_SECRET is not defined');
 
-  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256' } as jwt.SignOptions);
+  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256', jwtid: randomUUID() } as jwt.SignOptions);
 };
 
 /**
@@ -25,7 +26,7 @@ export const generateRefreshToken = (payload: JwtPayload): string => {
 
   if (!secret) throw new Error('JWT_REFRESH_SECRET is not defined');
 
-  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256' } as jwt.SignOptions);
+  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256', jwtid: randomUUID() } as jwt.SignOptions);
 };
 
 /**
@@ -63,21 +64,10 @@ export const verifyRefreshToken = async (token: string): Promise<JwtPayload> => 
 };
 
 /**
- * Synchronous version of access token verification (for compatibility)
- * Note: This does not check the blacklist - use verifyAccessToken for security
+ * Checks signature and expiry only. The caller has to deal with revoked and
+ * already used tokens itself.
  */
-export const verifyAccessTokenSync = (token: string): JwtPayload => {
-  const secret = process.env.JWT_ACCESS_SECRET;
-  if (!secret) throw new Error('JWT_ACCESS_SECRET is not defined');
-
-  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
-};
-
-/**
- * Synchronous version of refresh token verification (for compatibility)
- * Note: This does not check the blacklist - use verifyRefreshToken for security
- */
-export const verifyRefreshTokenSync = (token: string): JwtPayload => {
+export const verifyRefreshTokenSignature = (token: string): JwtPayload => {
   const secret = process.env.JWT_REFRESH_SECRET;
   if (!secret) throw new Error('JWT_REFRESH_SECRET is not defined');
 

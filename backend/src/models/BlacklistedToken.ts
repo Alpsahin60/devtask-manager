@@ -5,6 +5,9 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 const hashToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
 
+// Two tabs that wake up together send the same cookie.
+const ROTATION_GRACE_MS = 10_000;
+
 /**
  * Interface for JWT Token Blacklist documents
  */
@@ -52,6 +55,7 @@ const BlacklistedTokenSchema = new Schema<IBlacklistedToken>({
     required: true,
     enum: [
       'logout',
+      'rotated',
       'password_change',
       'account_suspension',
       'security_breach',
@@ -177,18 +181,55 @@ export class TokenBlacklistService {
   }
 
   /**
-   * Get blacklisted tokens for a user (for debugging/monitoring)
+   * Marks a refresh token as used. Exactly one caller wins, also when two
+   * requests arrive at the same time.
+   * - fresh: first use
+   * - repeated: used moments ago, e.g. by a second browser tab
+   * - reused: used earlier or revoked, so it may have been stolen
    */
-  static async getUserBlacklistedTokens(
+  static async consumeRefreshToken(
+    token: string,
     userId: string,
-    limit: number = 50
-  ): Promise<IBlacklistedToken[]> {
-    const tokens = await BlacklistedToken.find({ userId })
+    expiresAt: Date
+  ): Promise<'fresh' | 'repeated' | 'reused'> {
+    try {
+      await BlacklistedToken.create({
+        token: hashToken(token),
+        tokenType: 'refresh',
+        userId,
+        reason: 'rotated',
+        expiresAt,
+      });
+      return 'fresh';
+    } catch (error: unknown) {
+      if (!(error instanceof mongoose.mongo.MongoServerError) || error.code !== 11000) throw error;
+    }
+    const entry = await BlacklistedToken.findOne({ token: hashToken(token) });
+    const age = Date.now() - (entry?.blacklistedAt.getTime() ?? 0);
+    return entry?.reason === 'rotated' && age < ROTATION_GRACE_MS ? 'repeated' : 'reused';
+  }
+
+  /**
+   * Lists revoked tokens for the admin view, without the token hashes
+   */
+  static async list(query: {
+    userId?: string;
+    tokenType?: 'access' | 'refresh';
+    reason?: string;
+    page: number;
+    limit: number;
+  }): Promise<IBlacklistedToken[]> {
+    const filter: Record<string, string> = {};
+    if (query.userId) filter.userId = query.userId;
+    if (query.tokenType) filter.tokenType = query.tokenType;
+    if (query.reason) filter.reason = query.reason;
+    const tokens = await BlacklistedToken.find(filter)
       .sort({ blacklistedAt: -1 })
-      .limit(limit)
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
       .select('-token')
-      .lean()
-    return tokens as unknown as IBlacklistedToken[]
+      .lean();
+    return tokens as unknown as IBlacklistedToken[];
   }
 
   /**

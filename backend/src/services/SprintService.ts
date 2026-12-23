@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { Sprint, ISprintDocument } from '../models/Sprint';
 import { StandupEntry } from '../models/StandupEntry';
 import { RetroItem } from '../models/RetroItem';
@@ -87,7 +87,7 @@ export class SprintService {
   ): Promise<ISprintDocument> {
     const sprint = await this.getById(ownerId, sprintId);
 
-    if (isTerminalStatus(sprint.status) && data.status !== sprint.status) {
+    if (isTerminalStatus(sprint.status)) {
       throw new AppError(
         `Sprint is ${sprint.status} and cannot be modified`,
         409
@@ -158,7 +158,14 @@ export class SprintService {
       }
     }
 
-    await sprint.save();
+    try {
+      await sprint.save();
+    } catch (error: unknown) {
+      if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) {
+        throw new AppError('Another sprint is already active — finish or cancel it first', 409);
+      }
+      throw error;
+    }
     return sprint;
   }
 

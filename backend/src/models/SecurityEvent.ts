@@ -74,4 +74,7 @@ securityEventSchema.index({ email: 1, eventType: 1, timestamp: -1 });
 securityEventSchema.index({ userId: 1, timestamp: -1 });
 securityEventSchema.index({ ipAddress: 1, timestamp: -1 });
 
+// Addresses and e-mails are personal data: delete them after 90 days.
+securityEventSchema.index({ timestamp: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
+
 export const SecurityEvent = mongoose.model<ISecurityEventDocument>('SecurityEvent', securityEventSchema);

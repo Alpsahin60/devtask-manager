@@ -8,6 +8,7 @@ export const createRetroItemSchema = z.object({
   category: z.enum(['mad', 'sad', 'glad']),
   content: z
     .string()
+    .trim()
     .min(1, 'Retro item content is required')
     .max(500, 'Retro item content too long'),
 });
@@ -16,7 +17,7 @@ export type CreateRetroItemInput = z.infer<typeof createRetroItemSchema>;
 export const updateRetroItemSchema = z
   .object({
     category: z.enum(['mad', 'sad', 'glad']).optional(),
-    content: z.string().min(1).max(500).optional(),
+    content: z.string().trim().min(1).max(500).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided',
