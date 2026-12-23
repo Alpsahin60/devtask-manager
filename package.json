@@ -24,7 +24,7 @@
     "test": "npm test -w frontend && npm test -w backend"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^10.1.0"
   },
   "workspaces": [
     "frontend",
