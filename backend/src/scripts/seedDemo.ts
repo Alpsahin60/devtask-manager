@@ -7,7 +7,7 @@ import { Sprint } from '../models/Sprint';
 import { StandupEntry } from '../models/StandupEntry';
 import { RetroItem } from '../models/RetroItem';
 
-// Idempotent seed for the recruiter-facing showcase account. Running the
+// Idempotent seed for the public demo account. Running the
 // script repeatedly is safe — the demo user is upserted by email, and the
 // owned data is wiped and re-inserted in one pass so the demo always starts
 // in the same shape. Other users are never touched (owner-isolation).
@@ -46,176 +46,169 @@ interface SeedDemoResult {
 
 // ─── Demo data shape ──────────────────────────────────────────────────────────
 
-const buildTasks = (ownerId: Types.ObjectId) => [
+// A small web shop project, so that visitors recognise the work at a glance.
+// All dates are relative to today, otherwise the demo would look abandoned.
+const buildTasks = (ownerId: Types.ObjectId, today: Date) => [
   {
-    title: 'Login-Flow ueberarbeiten',
-    description: 'Refresh-Token in httpOnly-Cookie verschieben, accessToken im Memory halten.',
-    status: 'done',
-    priority: 'high',
-    owner: ownerId,
-  },
-  {
-    title: 'Kanban-Board mit Drag & Drop',
-    description: 'dnd-kit fuer To-Do / In-Progress / Done, optimistic updates.',
-    status: 'done',
-    priority: 'high',
-    owner: ownerId,
-  },
-  {
-    title: 'Scrum-Modul: Sprint anlegen, Status-Maschine',
-    description: 'planned -> active -> completed, ein aktiver Sprint pro Nutzer.',
+    title: 'Versandkosten nach Gewicht berechnen',
+    description: 'Bis 2 kg, bis 10 kg und Sperrgut. Ab CHF 80 gratis.',
     status: 'in-progress',
     priority: 'high',
+    deadline: today,
     owner: ownerId,
   },
   {
-    title: 'Daily-Standup-Ansicht',
-    description: 'Gestern / Heute / Blocker pro Sprint-Tag, Upsert-Semantik.',
+    title: 'Zahlung mit TWINT im Testmodus prüfen',
+    description: 'Erfolg, Abbruch und Zeitüberschreitung je einmal durchspielen.',
     status: 'in-progress',
-    priority: 'medium',
+    priority: 'high',
+    deadline: addDays(today, 2),
     owner: ownerId,
   },
   {
-    title: 'Retro-Board Mad / Sad / Glad',
-    description: 'Drei Spalten, Items pro Sprint, Read-only nach completed.',
+    title: 'Bestätigungsmail nach der Bestellung',
+    description: 'Mit Artikelliste, Lieferadresse und Bestellnummer.',
+    status: 'todo',
+    priority: 'high',
+    deadline: addDays(today, -1),
+    owner: ownerId,
+  },
+  {
+    title: 'Fehlermeldungen im Adressformular',
+    description: 'Direkt am Feld anzeigen, nicht gesammelt oben auf der Seite.',
     status: 'todo',
     priority: 'medium',
+    deadline: addDays(today, 3),
     owner: ownerId,
   },
   {
-    title: 'Lighthouse-Audit der Landing-Page',
-    description: 'Mobile + Desktop ueber 90, Core Web Vitals dokumentieren.',
+    title: 'Datenbank-Sicherung wiederherstellen und Dauer messen',
+    status: 'todo',
+    priority: 'medium',
+    deadline: addDays(today, 6),
+    owner: ownerId,
+  },
+  {
+    title: 'Produktbilder verkleinern',
+    description: 'Die Startseite lädt auf dem Handy 4 MB Bilder.',
     status: 'todo',
     priority: 'low',
     owner: ownerId,
   },
   {
-    title: 'OpenAPI-Doku aus Zod-Schemas generieren',
-    description: 'Zod -> OpenAPI ueber zod-to-openapi, Swagger-UI unter /api/docs.',
-    status: 'todo',
-    priority: 'medium',
+    title: 'Warenkorb über die Anmeldung hinaus behalten',
+    description: 'Artikel aus der Sitzung mit dem Konto zusammenführen.',
+    status: 'done',
+    priority: 'high',
     owner: ownerId,
   },
   {
-    title: 'Bug: Toast-Hook hat Memo-Probleme',
-    description: 'useToast triggert react-hooks/preserve-manual-memoization Warnings.',
-    status: 'todo',
-    priority: 'low',
+    title: 'Suche nach Artikelnummer',
+    status: 'done',
+    priority: 'medium',
     owner: ownerId,
   },
 ];
 
-const seedSprintData = async (ownerId: Types.ObjectId) => {
-  // Anchor sprints around today so the active countdown reads naturally.
-  const today = startOfUtcDay(new Date());
-
-  // Completed sprint: 14 days that already wrapped up two weeks ago.
-  const completedStart = addDays(today, -28);
-  const completedEnd = addDays(today, -15);
-
+const seedSprintData = async (ownerId: Types.ObjectId, today: Date) => {
   const [completedSprint] = await Sprint.create([
     {
-      name: 'Sprint 7 — Auth Hardening',
-      goal: 'JWT-Refresh-Flow stabilisieren, Login-Brute-Force absichern, Audit-Log live.',
-      startDate: completedStart,
-      endDate: completedEnd,
+      name: 'Sprint 7: Warenkorb',
+      goal: 'Artikel lassen sich finden, sammeln und bis zur Kasse behalten.',
+      startDate: addDays(today, -20),
+      endDate: addDays(today, -7),
       status: 'completed',
       reviewNotes:
-        'Lieferung wie geplant: Refresh-Cookie, Lock-Mechanismus, Security-Dashboard. Feedback aus dem Review: Demo-Konto wuerde Recruiter-Onboarding stark vereinfachen.',
+        'Warenkorb und Suche sind fertig und getestet. Die Gutscheine haben wir verschoben, weil die Regeln für Aktionspreise noch offen sind.',
       owner: ownerId,
     },
   ]);
 
-  // Active sprint: started 4 days ago, running for 14 days total.
-  const activeStart = addDays(today, -4);
-  const activeEnd = addDays(today, 10);
-
   const [activeSprint] = await Sprint.create([
     {
-      name: 'Sprint 8 — Scrum-Modul + Demo',
-      goal: 'Scrum-MVP (Sprint, Standup, Retro) und seeded Demo-Account fuer Bewerbungs-Showcases.',
-      startDate: activeStart,
-      endDate: activeEnd,
+      name: 'Sprint 8: Kasse',
+      goal: 'Eine Bestellung lässt sich vom Warenkorb bis zur Bestätigungsmail durchspielen.',
+      startDate: addDays(today, -5),
+      endDate: addDays(today, 8),
       status: 'active',
       owner: ownerId,
     },
   ]);
 
-  // Three standups across the active sprint so the timeline looks lived-in.
-  const standupDays = [-3, -2, -1].map((offset) => addDays(today, offset));
+  await Sprint.create([
+    {
+      name: 'Sprint 9: Kundenkonto',
+      goal: 'Bestellungen einsehen, Adressen verwalten, Rechnungen herunterladen.',
+      startDate: addDays(today, 9),
+      endDate: addDays(today, 22),
+      status: 'planned',
+      owner: ownerId,
+    },
+  ]);
+
   const standupsCreated = await StandupEntry.insertMany([
     {
       sprintId: activeSprint._id,
       owner: ownerId,
-      date: standupDays[0],
-      yesterday: 'Phase 0 Spec abgenommen, Mongoose-Modelle (Sprint / Standup / Retro) angelegt.',
-      today: 'Zod-Schemas + Service-Layer mit Statusmaschine schreiben.',
-      blockers: 'Keine.',
+      date: addDays(today, -5),
+      yesterday: 'Sprint 7 abgeschlossen, Ablauf der Kasse skizziert.',
+      today: 'Adressformular aufbauen, Schweizer Postleitzahlen prüfen.',
     },
     {
       sprintId: activeSprint._id,
       owner: ownerId,
-      date: standupDays[1],
-      yesterday: 'Service-Layer + Controller + Routes fertig, Owner-Isolation per Test belegt.',
-      today: 'Frontend-Hooks und UI-Komponenten fuer Scrum-Modul.',
-      blockers: 'next lint in Next 16 — eslint flat config migrieren.',
+      date: addDays(today, -2),
+      yesterday: 'Adressformular steht, Lieferadresse ist getrennt wählbar.',
+      today: 'Zugang zur TWINT-Testumgebung einrichten.',
+      blockers: 'Der Testzugang ist beantragt, aber noch nicht freigeschaltet.',
     },
     {
       sprintId: activeSprint._id,
       owner: ownerId,
-      date: standupDays[2],
-      yesterday: 'Sprint-Detailseite mit Countdown, Standup-Section, Retro-Board.',
-      today: 'Demo-Modus: Seed-Skript, requireNotDemo-Middleware, Demo-Login-Button.',
-      blockers: 'Keine.',
+      date: addDays(today, -1),
+      yesterday: 'Testzugang erhalten, erste Zahlung durchgelaufen.',
+      today: 'Versandkosten nach Gewicht, danach Abbruch der Zahlung behandeln.',
     },
   ]);
 
-  // Retro items for the completed sprint — read-only by design.
   const completedRetro = await RetroItem.insertMany([
     {
       sprintId: completedSprint._id,
       owner: ownerId,
       category: 'glad',
-      content: 'Refresh-Token-Flow fuehlt sich endlich solide an.',
-    },
-    {
-      sprintId: completedSprint._id,
-      owner: ownerId,
-      category: 'glad',
-      content: 'Security-Dashboard war schneller fertig als gedacht.',
+      content: 'Die Tests für den Warenkorb haben zwei Rundungsfehler gefunden, bevor sie jemand gesehen hat.',
     },
     {
       sprintId: completedSprint._id,
       owner: ownerId,
       category: 'sad',
-      content: 'Account-Lock-UX braucht eine klarere Fehlermeldung.',
+      content: 'Die Gutscheine waren eingeplant, obwohl die Regeln noch nicht feststanden.',
     },
     {
       sprintId: completedSprint._id,
       owner: ownerId,
       category: 'mad',
-      content: 'Sleep-Schulden — zu viel Abend-Coding kurz vor Reviews.',
+      content: 'Die Testumgebung war zweimal einen halben Tag nicht erreichbar.',
     },
   ]);
 
-  // Retro for the active sprint — fresher entries, still editable.
   const activeRetro = await RetroItem.insertMany([
     {
       sprintId: activeSprint._id,
       owner: ownerId,
       category: 'glad',
-      content: 'Test-Setup mit mongodb-memory-server liefert echte Integrationstests.',
+      content: 'Zuerst den ganzen Ablauf zu skizzieren, hat sich gelohnt.',
     },
     {
       sprintId: activeSprint._id,
       owner: ownerId,
       category: 'sad',
-      content: 'Lint-Migration auf eslint 9 hat unerwartet Zeit gefressen.',
+      content: 'Den Testzugang hätten wir schon im letzten Sprint beantragen sollen.',
     },
   ]);
 
   return {
-    sprintsCreated: 2,
+    sprintsCreated: 3,
     standupsCreated: standupsCreated.length,
     retroItemsCreated: completedRetro.length + activeRetro.length,
   };
@@ -265,9 +258,10 @@ export const seedDemo = async (
   ]);
 
   // Re-insert in deterministic order.
-  const tasks = buildTasks(ownerId);
+  const today = startOfUtcDay(new Date());
+  const tasks = buildTasks(ownerId, today);
   await Task.insertMany(tasks);
-  const sprintResult = await seedSprintData(ownerId);
+  const sprintResult = await seedSprintData(ownerId, today);
 
   const result: SeedDemoResult = {
     userId: ownerId.toString(),

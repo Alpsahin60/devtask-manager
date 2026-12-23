@@ -386,7 +386,7 @@ export const getMe = async (req: AuthRequest, res: Response, next: NextFunction)
 
 /**
  * POST /api/auth/demo-login
- * Issues a JWT for the seeded demo account so recruiters can browse the app
+ * Issues a JWT for the seeded demo account so visitors can browse the app
  * without registering. The endpoint never accepts credentials — it simply
  * looks up the user marked `isDemo: true`. The resulting access token carries
  * `isDemo: true` in its payload so write routes can reject mutations at the

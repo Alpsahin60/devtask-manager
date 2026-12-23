@@ -29,5 +29,5 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run type-check
-      - run: npm test -w backend
+      - run: npm test
       - run: npm run build

@@ -27,6 +27,9 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Keeps `next dev` from writing its own files into the repository.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

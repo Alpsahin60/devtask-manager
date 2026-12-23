@@ -22,7 +22,10 @@ export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
 // Built from the plain fields: defaults would otherwise overwrite values the
 // client did not send, e.g. the priority when a card is only moved.
-export const updateTaskSchema = taskFields.partial();
+// null removes the deadline.
+export const updateTaskSchema = taskFields.partial().extend({
+  deadline: taskFields.shape.deadline.nullable().optional(),
+});
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 
 // Restricts the list filters to known values, so query operators such as

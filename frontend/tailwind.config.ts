@@ -1,34 +1,41 @@
-import type { Config } from "tailwindcss";
+import type { Config } from 'tailwindcss';
+
+// The colours change with the theme, see app/globals.css.
+const token = (name: string) => `var(--${name})`;
 
 const config: Config = {
-  content: [
-    "./pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
-  darkMode: 'class', // Enable class-based dark mode
+  content: ['./app/**/*.tsx', './components/**/*.tsx', './hooks/**/*.tsx'],
   theme: {
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      page: token('page'),
+      surface: token('surface'),
+      sunken: token('sunken'),
+      line: token('line'),
+      edge: token('edge'),
+      ink: token('ink'),
+      muted: token('muted'),
+      accent: { DEFAULT: token('accent'), strong: token('accent-strong') },
+      'on-accent': token('on-accent'),
+      today: token('today'),
+      'on-today': token('on-today'),
+      danger: token('danger'),
+      'on-danger': token('on-danger'),
+    },
+    fontSize: {
+      sm: ['0.9375rem', '1.25rem'],
+      base: ['1.0625rem', '1.5rem'],
+      lg: ['1.1875rem', '1.625rem'],
+      xl: ['1.375rem', '1.75rem'],
+      '2xl': ['1.875rem', '2.125rem'],
+      '3xl': ['clamp(2.25rem, 1.4rem + 3.6vw, 4rem)', '1.02'],
+    },
     extend: {
-      colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
-      },
-      animation: {
-        'in': 'slideInFromRight 0.3s ease-out',
-        'out': 'slideOutToRight 0.3s ease-out',
-      },
-      keyframes: {
-        slideInFromRight: {
-          '0%': { transform: 'translateX(100%)', opacity: '0' },
-          '100%': { transform: 'translateX(0)', opacity: '1' },
-        },
-        slideOutToRight: {
-          '0%': { transform: 'translateX(0)', opacity: '1' },
-          '100%': { transform: 'translateX(100%)', opacity: '0' },
-        },
-      },
+      fontFamily: { sans: ['var(--font-sans)', 'Arial Narrow', 'sans-serif'] },
+      boxShadow: { overlay: token('shadow') },
     },
   },
-  plugins: [],
 };
+
 export default config;

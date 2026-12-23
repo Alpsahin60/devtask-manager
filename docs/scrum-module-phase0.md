@@ -2,6 +2,7 @@
 
 > Erstellt: 2026-06-02
 > Bezug: Backlog #8 (Phase 0). Vorgaenger-Dokument: `scrum-module-roadmap.md`.
+> Status: umgesetzt, Backend und Oberfläche.
 > Zweck: Fachliche und datenseitige Spezifikation fuer das Scrum-Modul, bevor in Phase 1 die Backend-Logik gebaut wird.
 
 ## 1. Scope dieser Phase
@@ -81,7 +82,7 @@ Akzeptanzkriterien:
 
 Akzeptanzkriterien:
 - [ ] Pflichtfelder pro Item: `category` (`mad` / `sad` / `glad`), `content` (1-500 Zeichen).
-- [ ] Retro-Items koennen waehrend `active` und nach `completed` erstellt werden, aber **nicht mehr aenderbar/loeschbar**, sobald der Sprint `completed` ist (lessons-learned-Integritaet).
+- [ ] Retro-Items koennen nur waehrend `active` erstellt, geaendert und geloescht werden. Danach sind sie read-only (lessons-learned-Integritaet).
 - [ ] Pro Sprint sind beliebig viele Items pro Kategorie erlaubt.
 - [ ] Listen-Ansicht gruppiert Items nach Kategorie.
 
@@ -187,7 +188,7 @@ Alle Endpoints liegen hinter dem bestehenden `authMiddleware` und nutzen `req.us
 - [x] Spec-Dokument vorhanden mit User-Stories + Akzeptanzkriterien.
 - [x] Owner-Isolation explizit als Querschnittsanforderung dokumentiert.
 - [x] Drei Mongoose-Modelle (`Sprint`, `StandupEntry`, `RetroItem`) angelegt, TypeScript-Build gruen.
-- [ ] (Phase 1) Zod-Schemas, Controller, Routes, Tests.
+- [x] (Phase 1) Zod-Schemas, Controller, Routes, Tests.
 
 ## 6. Offene Fragen fuer Phase 1
 

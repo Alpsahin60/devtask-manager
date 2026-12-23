@@ -3,7 +3,7 @@ import { AuthRequest } from '../types';
 import { AppError } from './errorMiddleware';
 
 /**
- * Blocks write operations for demo accounts. The recruiter-facing showcase
+ * Blocks write operations for demo accounts. The public showcase
  * is read-only by contract — the seed runs in a fixed shape and any edit
  * would either pollute the demo or leak between users. The `isDemo` flag
  * is part of the JWT payload, so the check stays at the edge without a DB

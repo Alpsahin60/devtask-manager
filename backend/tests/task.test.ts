@@ -26,6 +26,29 @@ describe('Task updates', () => {
     expect(renamed.body.data).toMatchObject({ title: 'Release 1.1', status: 'done', priority: 'high' });
   });
 
+  it('removes the deadline when it is null and keeps it otherwise', async () => {
+    const user = await createTestUser();
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', user.authHeader)
+      .send({ title: 'Release', deadline: '2027-01-15T00:00:00.000Z' });
+    const url = `/api/tasks/${created.body.data._id}`;
+
+    const moved = await request(app)
+      .patch(url)
+      .set('Authorization', user.authHeader)
+      .send({ status: 'done' });
+    expect(moved.body.data.deadline).toBe('2027-01-15T00:00:00.000Z');
+
+    const cleared = await request(app)
+      .patch(url)
+      .set('Authorization', user.authHeader)
+      .send({ deadline: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data.deadline).toBeNull();
+    expect(cleared.body.data.status).toBe('done');
+  });
+
   it('applies defaults only when a task is created', async () => {
     const user = await createTestUser();
     const res = await request(app)

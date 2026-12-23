@@ -1,124 +1,121 @@
 # DevTask Manager
 
-A full-stack task management application with JWT authentication, drag & drop functionality, and a RESTful API — built to demonstrate modern web development practices.
+Ein Aufgabenboard für die eigene Arbeit, mit Sprints, Standup und Retro. Es beantwortet jeden Morgen drei Fragen: Wo stehe ich im Sprint, was ist fällig, und was hat mich gestern aufgehalten?
 
-![Next.js](https://img.shields.io/badge/Next.js-14.2-black?style=flat-square&logo=next.js)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=flat-square&logo=typescript)
-![Node.js](https://img.shields.io/badge/Node.js-20-green?style=flat-square&logo=node.js)
-![MongoDB](https://img.shields.io/badge/MongoDB-7-green?style=flat-square&logo=mongodb)
+*In English: a self-hosted task board with sprints, daily standup and retro for one person. Next.js and React in front, an Express API with MongoDB behind it. The interface is in German.*
 
-## Features
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.webp">
+  <img src="docs/images/board-light.webp" alt="Das Board: oben die Tage des laufenden Sprints, darunter die Spalten Offen, In Arbeit und Erledigt">
+</picture>
 
-- ✅ **JWT Authentication** (Register, Login, Refresh Tokens)
-- ✅ **Kanban Board** with Drag & Drop (Todo → In Progress → Done)  
-- ✅ **Task Management** with priorities (High, Medium, Low) & deadlines
-- ✅ **Dark Mode Support** with system preference detection
-- ✅ **Error Handling** with global ErrorBoundary & toast notifications
-- ✅ **Responsive Design** — mobile & desktop optimized
-- ✅ **RESTful API** with comprehensive validation
-- ✅ **Security Features** — Rate limiting, CORS, secure JWT handling
-- ✅ **TypeScript** throughout for type safety
+## Was es kann
 
-## Tech Stack
+**Board**
 
-**Frontend**
-- Next.js 14.2.35 (App Router)
-- TypeScript
-- Tailwind CSS
-- @dnd-kit (Drag & Drop)
+- Aufgaben mit Priorität, Beschreibung und Termin, sortiert nach dem, was zuerst fällig ist
+- Verschieben mit Maus, Finger, Tastatur oder Menü; Screenreader bekommen deutsche Ansagen
+- Schnellerfassung in jeder Spalte, Suche und Filter, die im Link erhalten bleiben
+- Löschen mit «Rückgängig» (auch Ctrl+Z)
 
-**Backend**
-- Node.js + Express.js
-- MongoDB + Mongoose
-- JWT Authentication
-- REST API
+**Sprint**
 
-## Getting Started
+- Sprints planen, starten und mit einem Review abschliessen, höchstens einer läuft
+- Eine Leiste zeigt jeden Tag des Sprints; ein Klick öffnet den Standup dieses Tages
+- Retro in drei Spalten: gefreut, enttäuscht, geärgert
 
-### Prerequisites
-- Node.js 18+
-- MongoDB (local or Atlas)
+**Demo**
 
-### Installation
+- Ein Klick, kein Konto. Man kann alles ausprobieren, die Änderungen bleiben im Browser und sind nach dem Neuladen weg.
+
+Dazu helle und dunkle Ansicht, Bedienung ab 360 Pixel Breite, keine Schriften oder Skripte von Dritten.
+
+<p>
+  <img src="docs/images/sprint-light.webp" width="66%" alt="Ein laufender Sprint mit Tagesleiste und Standup">
+  <img src="docs/images/board-phone-light.webp" width="28%" alt="Das Board auf dem Handy">
+</p>
+
+## Starten
+
+Voraussetzungen: Node.js 22.18 oder neuer und eine MongoDB, zum Beispiel mit `docker run -d -p 27017:27017 mongo:8`.
+
 ```bash
-# Clone the repository  
 git clone https://github.com/Alpsahin60/devtask-manager.git
 cd devtask-manager
+npm ci
 
-# Install dependencies for both frontend and backend
-npm run install:all
-
-# Set up environment variables
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env             # MONGODB_URI eintragen
 cp frontend/.env.example frontend/.env.local
-# Edit backend/.env with your MongoDB URI and secrets
 
-# Start development servers
+npm run seed:demo -w backend                     # Beispieldaten für die Demo, freiwillig
 npm run dev
 ```
 
-The application will be available at:
-- Frontend: http://localhost:3000  
-- Backend API: http://localhost:5000/api
+Danach läuft die Oberfläche auf <http://localhost:3000> und die API auf <http://localhost:5000/api>.
 
-### Demo-Modus (Showcase-Account)
+Für den Betrieb verlangt das Backend zwei verschiedene, zufällige JWT-Schlüssel und `TRUST_PROXY`, sonst startet es nicht. Alle Variablen stehen kommentiert in [`backend/.env.example`](backend/.env.example). Frontend und API müssen unter derselben Hauptdomain liegen, weil das Sitzungs-Cookie `SameSite=Strict` ist.
 
-Fuer einen vorgefuellten Demo-Account, der Tasks, Sprints, Standups und
-Retro-Items enthaelt:
+## Aufbau
+
+```
+Browser ── Next.js (frontend/)
+   │
+   └────── Express-API (backend/) ── MongoDB
+```
+
+| Ordner | Inhalt |
+|---|---|
+| `frontend/app` | Seiten: Start, Anmeldung, Board, Sprints |
+| `frontend/components` | Oberfläche, nach Bereich: `board`, `sprint`, `ui` |
+| `frontend/hooks` | Sitzung, Laden von Daten, Löschen mit Rückgängig |
+| `frontend/lib` | API-Zugriff, Demo-Speicher, Datums- und Filterlogik ohne React |
+| `backend/src/routes`, `schemas` | Endpunkte und Eingabeprüfung mit Zod |
+| `backend/src/services` | Regeln für Sprint, Standup und Retro |
+| `backend/src/middleware` | Anmeldung, Demo-Schutz, Header, Fehler |
+
+Frontend: Next.js 16, React 19, Tailwind CSS 3, dnd-kit. Backend: Express 4, Mongoose 9, Zod 4. Beides in TypeScript.
+
+<details>
+<summary>API-Endpunkte</summary>
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/api/auth/register`, `/login`, `/demo-login`, `/refresh`, `/logout` | Sitzung |
+| GET | `/api/auth/me` | eigenes Profil |
+| GET, POST | `/api/tasks` | Aufgaben lesen, anlegen |
+| GET, PATCH, DELETE | `/api/tasks/:id` | einzelne Aufgabe |
+| GET, POST | `/api/sprints` | Sprints lesen, anlegen |
+| GET | `/api/sprints/active` | laufender Sprint |
+| GET, PATCH, DELETE | `/api/sprints/:id` | einzelner Sprint |
+| GET, PUT | `/api/sprints/:id/standups` | Standups lesen, für einen Tag speichern |
+| GET, POST | `/api/sprints/:id/retro` | Retro lesen, Notiz anlegen |
+| PATCH, DELETE | `/api/sprints/:id/retro/:itemId` | Notiz ändern, löschen |
+| GET, POST | `/api/admin/security/*` | Sicherheitsprotokoll, nur für `ADMIN_EMAILS` |
+
+</details>
+
+## Sicherheit
+
+- **Sitzung:** Das kurzlebige Zugriffs-Token liegt nur im Arbeitsspeicher, das Refresh-Token in einem `HttpOnly`-Cookie. Jedes Refresh-Token gilt einmal. Taucht ein verbrauchtes später wieder auf, enden alle Sitzungen des Kontos. Nur wenn zwei Tabs gleichzeitig aufwachen, gelten zehn Sekunden Nachsicht.
+- **Falsche Passwörter:** Nach fünf Fehlversuchen ist ein Konto 15 Minuten gesperrt. Gezählt wird in der Datenbank, damit gleichzeitige Versuche nicht durchrutschen. In Produktion begrenzt die API zusätzlich die Anfragen pro IP-Adresse.
+- **Getrennte Daten:** Jede Abfrage enthält das angemeldete Konto. Fremde Einträge antworten mit 404, so verrät die API nicht, dass es sie gibt.
+- **Demo:** Der Server lehnt Schreibzugriffe des Demo-Kontos ab, egal wie es angemeldet wurde. Die Oberfläche sendet sie gar nicht erst.
+- **Browser:** Eine Content Security Policy erlaubt nur eigene Dateien und Verbindungen zur eigenen API. Eingebettete Skripte bleiben erlaubt, weil Next.js sie für statische Seiten braucht.
+- **Prüfung bei jeder Änderung:** Tests, `npm audit`, CodeQL und eine Suche nach versehentlich eingecheckten Zugangsdaten.
+
+Eine Lücke gefunden? Bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+
+## Tests
 
 ```bash
-cd backend
-npm run seed:demo
+npm test             # Frontend-Logik und API gegen eine echte MongoDB im Arbeitsspeicher
+npm run lint
+npm run type-check
+npm run build
 ```
 
-Das Script ist idempotent — mehrfaches Ausfuehren erzeugt keine Duplikate
-und beruehrt nur den Demo-Nutzer (Owner-Isolation bleibt gewahrt).
-Anschliessend ist auf `/login` der Button **"Demo ansehen"** aktiv und
-fuehrt direkt ins Read-only-Dashboard.
+Die API-Tests decken Anmeldung, Token-Rotation, Sperren, Datentrennung, Demo-Schutz und die Sprint-Regeln ab. Wie ich am Projekt arbeite, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Optionale Env-Overrides: `DEMO_USER_EMAIL`, `DEMO_USER_NAME`, `DEMO_USER_PASSWORD`.
+## Lizenz
 
-**For detailed setup instructions, see [CONTRIBUTING.md](./CONTRIBUTING.md).**
-
-# Run development server
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | /api/auth/register | Register new user |
-| POST | /api/auth/login | Login user |
-| GET | /api/tasks | Get all tasks |
-| POST | /api/tasks | Create task |
-| PUT | /api/tasks/:id | Update task |
-| DELETE | /api/tasks/:id | Delete task |
-
-## Project Structure
-
-```
-devtask-manager/
-├── src/
-│   ├── app/
-│   │   ├── api/          # API routes
-│   │   ├── dashboard/    # Task board
-│   │   └── auth/         # Login & Register
-│   ├── components/       # React components
-│   └── lib/              # DB connection, helpers
-├── .env.example
-└── README.md
-```
-
-## Author
-
-**Alp Sahin** — Software Developer
-- GitHub: [@Alpsahin60](https://github.com/Alpsahin60)
-- LinkedIn: [linkedin.com/in/alpsahin](https://linkedin.com/in/alpsahin)
-- Portfolio: [alpsahin.dev](https://alpsahin.dev)
-
-## License
-
-MIT License
+[MIT](LICENSE), Alp Sahin. Die Schrift Sofia Sans steht unter der [SIL Open Font License](frontend/app/fonts/OFL.txt).

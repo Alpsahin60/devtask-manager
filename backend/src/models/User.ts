@@ -5,7 +5,7 @@ export interface IUserDocument extends Document {
   name: string;
   email: string;
   password: string;
-  // Demo / showcase flag — true for the seeded recruiter-facing account.
+  // Demo / showcase flag — true for the seeded public account.
   isDemo: boolean;
   // Account security fields
   isLocked: boolean;
@@ -53,7 +53,7 @@ const userSchema = new Schema<IUserDocument>(
       // Never send password in API responses
       select: false,
     },
-    // Demo / showcase flag — true for the seeded recruiter-facing account.
+    // Demo / showcase flag — true for the seeded public account.
     isDemo: {
       type: Boolean,
       default: false,

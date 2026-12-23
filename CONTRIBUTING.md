@@ -1,14 +1,12 @@
-> **Documentation convention:** this guide is tool-agnostic. No editor- or AI-assistant-specific instructions.
-
 # Contributing zu DevTask Manager
 
-Dieses Dokument beschreibt, wie an diesem Projekt entwickelt wird: Tech-Stack, Setup, Coding-Konventionen, Workflow und Architektur-Hintergründe. Es ist primär als Referenz für mich selbst und für spätere Mitlesende gedacht — als Solo-Lernprojekt gibt es kein klassisches Review-Modell, aber die Standards orientieren sich an dem, was in einem Team-Setting tragfähig wäre.
+Dieses Dokument beschreibt, wie an diesem Projekt entwickelt wird: Tech-Stack, Setup, Coding-Konventionen, Workflow und Architektur-Hintergründe. Es ist als Referenz für mich selbst und für Mitlesende gedacht. Ich entwickle das Projekt allein, die Standards sind aber so gewählt, dass sie auch in einem Team funktionieren.
 
 ---
 
 ## 1. Project Overview
 
-**DevTask Manager** ist eine Full-Stack-Task-Management-Applikation mit JWT-Authentifizierung und einem Kanban-Board (Drag & Drop). Das Repo ist als **Monorepo via npm workspaces** organisiert und enthält zwei eigenständige Sub-Projekte:
+**DevTask Manager** ist eine Full-Stack-Task-Management-Applikation mit JWT-Authentifizierung und einem Kanban-Board (Drag & Drop) sowie Sprints, Standup und Retro. Das Repo ist als **Monorepo via npm workspaces** organisiert und enthält zwei eigenständige Sub-Projekte:
 
 - `frontend/` — Next.js-App (App Router) als Web-UI
 - `backend/` — Express-REST-API mit MongoDB-Persistierung
@@ -23,35 +21,39 @@ Hauptbranch: `main`. Da das Projekt solo entwickelt wird, gibt es kein Pull-Requ
 
 | Bereich | Wahl |
 |---|---|
-| Framework | Next.js **14.2.35** (App Router) |
+| Framework | Next.js **16** (App Router) |
 | Sprache | TypeScript 5 |
-| UI-Bibliothek | React 18 |
+| UI-Bibliothek | React 19 |
 | Styling | Tailwind CSS 3.4 |
-| Drag & Drop | `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` |
+| Drag & Drop | `@dnd-kit/core` |
 | Forms | `react-hook-form` + `@hookform/resolvers` |
 | Validation | `zod` 4 |
 | HTTP-Client | `axios` |
-| Linting | `eslint-config-next` |
+| Schrift | Sofia Sans Semi Condensed, lokal eingebunden (`app/fonts/`) |
+| Linting | ESLint 9 mit `eslint-config-next` |
+| Tests | `node --test` für die Logik in `lib/` |
 
 ### Backend
 
 | Bereich | Wahl |
 |---|---|
-| Runtime | Node.js 18+ |
-| Framework | Express **4.19.2** |
+| Runtime | Node.js 22.18+ |
+| Framework | Express **4.22** |
 | Sprache | TypeScript 5.4 |
-| ORM | Mongoose **8.4.1** |
-| Datenbank | MongoDB 7 (lokal oder Atlas) |
+| ORM | Mongoose **9** |
+| Datenbank | MongoDB (lokal oder Atlas) |
 | Auth | `jsonwebtoken`, `bcryptjs`, `cookie-parser` |
 | Security | `helmet`, `express-rate-limit`, CORS |
-| Validation | `zod` 3 |
-| Dev-Tooling | `ts-node-dev` (Live-Reload), ESLint, Prettier |
+| Validation | `zod` 4 |
+| Dev-Tooling | `ts-node-dev` (Live-Reload), ESLint 8, Prettier |
+| Tests | `vitest`, `supertest`, `mongodb-memory-server` |
 
 ### Root-Tooling
 
 - npm **workspaces** (`frontend`, `backend`)
 - `concurrently` für parallele Dev-Server
-- Keine Tests/CI auf Root-Ebene (siehe Sektion 6 für Definition of Done)
+- `npm test` startet die Tests beider Workspaces
+- GitHub Actions: Lint, Type-Check, Tests, Build, `npm audit`, CodeQL und Secret-Scan
 
 ---
 
@@ -60,58 +62,36 @@ Hauptbranch: `main`. Da das Projekt solo entwickelt wird, gibt es kein Pull-Requ
 ```
 devtask-manager/
 ├── package.json              # Workspace-Root, Sammel-Scripts
-├── README.md                 # Kurz-Vorstellung
-├── CONTRIBUTING.md           # ← dieses Dokument
+├── README.md
+├── CONTRIBUTING.md           # dieses Dokument
+├── docs/                     # Planungsunterlagen und Bilder
 │
 ├── frontend/                 # Next.js-App
 │   ├── app/
-│   │   ├── (auth)/           # Login/Register-Routes (Group)
-│   │   ├── dashboard/        # Kanban-Board
-│   │   ├── layout.tsx
-│   │   ├── page.tsx
-│   │   └── globals.css
-│   ├── components/
-│   │   ├── auth/
-│   │   ├── board/            # Kanban-Columns, Cards, DnD-Logik
-│   │   ├── ui/               # Generische UI-Bausteine
-│   │   └── ErrorBoundary.tsx
-│   ├── hooks/
-│   ├── lib/
-│   │   └── api.ts            # axios-Instanz, Token-Refresh-Interceptor
-│   ├── middleware.ts         # Next-Middleware (Route-Protection)
-│   ├── tailwind.config.ts
-│   └── tsconfig.json
+│   │   ├── page.tsx          # Startseite
+│   │   ├── (auth)/           # Anmelden, Konto erstellen
+│   │   ├── dashboard/        # Board und Sprints, nur mit Sitzung
+│   │   ├── fonts/
+│   │   └── globals.css       # Farben für hell und dunkel
+│   ├── components/           # board, sprint, auth, start, ui
+│   ├── hooks/                # Sitzung, Laden, Meldungen, Löschen mit Rückgängig
+│   ├── lib/                  # API-Client, Demo-Speicher, Datums- und Filterlogik
+│   ├── tests/
+│   └── next.config.mjs       # Sicherheits-Header und CSP
 │
 └── backend/                  # Express-API
     ├── src/
     │   ├── index.ts          # App-Bootstrap, Middleware-Chain
-    │   ├── config/
-    │   │   └── database.ts   # Mongoose-Connection
-    │   ├── controllers/
-    │   │   ├── authController.ts
-    │   │   ├── taskController.ts
-    │   │   └── adminSecurityController.ts
-    │   ├── middleware/
-    │   │   ├── authMiddleware.ts
-    │   │   ├── errorMiddleware.ts
-    │   │   ├── securityMiddleware.ts
-    │   │   └── validationMiddleware.ts
-    │   ├── models/
-    │   │   ├── User.ts
-    │   │   ├── Task.ts
-    │   │   ├── BlacklistedToken.ts
-    │   │   └── SecurityEvent.ts
+    │   ├── config/           # Datenbank, Prüfung der Konfiguration
+    │   ├── controllers/      # auth, task, sprint, standup, retro, adminSecurity
+    │   ├── middleware/       # auth, demo, error, security, validation
+    │   ├── models/           # User, Task, Sprint, StandupEntry, RetroItem, …
     │   ├── routes/
-    │   │   ├── authRoutes.ts
-    │   │   ├── taskRoutes.ts
-    │   │   └── adminRoutes.ts
-    │   ├── services/
-    │   │   └── SecurityService.ts
-    │   ├── types/
-    │   └── utils/
-    ├── tsconfig.json
-    ├── .eslintrc.json
-    └── .prettierrc
+    │   ├── schemas/          # Zod-Schemas pro Bereich
+    │   ├── services/         # Sprint-, Standup-, Retro- und Security-Regeln
+    │   ├── scripts/          # seedDemo
+    │   └── utils/            # JWT
+    └── tests/
 ```
 
 ---
@@ -120,7 +100,7 @@ devtask-manager/
 
 ### Voraussetzungen
 
-- **Node.js** 18 oder neuer (`node -v`)
+- **Node.js** 22.18 oder neuer (`node -v`)
 - **npm** (kommt mit Node)
 - **Git**
 - **MongoDB** — entweder lokal installiert oder ein MongoDB-Atlas-Cluster (siehe nächste Sub-Section)
@@ -164,7 +144,7 @@ git clone https://github.com/Alpsahin60/devtask-manager.git
 cd devtask-manager
 
 # Dependencies für Root, Frontend und Backend installieren
-npm run install:all
+npm ci
 ```
 
 ### Environment Variables
@@ -181,12 +161,13 @@ cp frontend/.env.example frontend/.env.local
 | Variable | Zweck |
 |---|---|
 | `MONGODB_URI` | Connection-String (Atlas oder `mongodb://localhost:27017/devtask-manager`) |
-| `JWT_SECRET` | Secret für Access-Token-Signatur |
+| `JWT_ACCESS_SECRET` | Secret für Access-Token-Signatur |
 | `JWT_REFRESH_SECRET` | Secret für Refresh-Token-Signatur (muss separat sein) |
-| `COOKIE_SECRET` | Secret für signierte Cookies |
 | `NODE_ENV` | `development` / `production` |
 | `PORT` | API-Port, default `5000` |
-| `FRONTEND_URL` | Origin für CORS-Whitelist, lokal `http://localhost:3000` |
+| `CLIENT_URL` | Origin für CORS-Whitelist, lokal `http://localhost:3000` |
+| `ADMIN_EMAILS` | Konten mit Admin-Rechten, durch Komma getrennt |
+| `TRUST_PROXY` | Anzahl Reverse Proxies vor der API, in Produktion Pflicht |
 
 **`frontend/.env.local` — erwartete Variablen:**
 
@@ -215,6 +196,7 @@ npm run lint:frontend
 npm run lint:backend
 npm run format:backend   # Prettier --write für Backend
 npm run type-check       # tsc --noEmit für beide
+npm test                 # Tests für beide
 
 # Datenbank-Smoke-Test
 npm run test:db          # verifiziert MongoDB-Connection
@@ -249,7 +231,7 @@ npm run clean            # entfernt node_modules + Build-Artefakte
 ### Linter & Formatter
 
 - **ESLint** ist im Frontend (`eslint-config-next`) und Backend (`@typescript-eslint`) konfiguriert. Vor jedem Commit lokal `npm run lint` laufen lassen.
-- **Prettier** im Backend (`backend/.prettierrc`). Frontend nutzt den eingebauten Next-Formatter über ESLint-Regeln.
+- **Prettier** im Backend (`backend/.prettierrc`). Das Frontend hält sich an dieselben Regeln mit 110 Zeichen pro Zeile.
 
 ### Naming
 
@@ -312,7 +294,7 @@ Maximal **zwei Tasks** dürfen gleichzeitig "in progress" sein. Wenn ein dritter
 Ein Task gilt erst dann als erledigt, wenn:
 
 1. **Funktionalität läuft lokal** — manueller Smoke-Test der goldenen Pfade (z. B. Login → Task anlegen → Drag-and-Drop → Logout).
-2. **`npm run lint` ist grün** auf beiden Workspaces.
+2. **`npm run lint` und `npm test` sind grün** auf beiden Workspaces.
 3. **`npm run type-check` ist grün** auf beiden Workspaces.
 4. **Keine `.env`-Files oder Secrets staged** — vor jedem `git add` kurz prüfen.
 5. **Keine offenen `TODO`/`FIXME`-Kommentare** im neuen Code (entweder direkt lösen oder als Issue tracken).
@@ -325,15 +307,13 @@ Ein Task gilt erst dann als erledigt, wenn:
 
 ### Frontend-Architektur
 
-- **Next.js App Router** (`frontend/app/`) — Server-Components als Default, Client-Components nur dort, wo Interaktivität, State oder Browser-APIs nötig sind (alle DnD- und Form-Komponenten).
+- **Next.js App Router** (`frontend/app/`): Die Seiten selbst sind Server-Components. Alles, was Daten der Sitzung braucht, läuft im Browser, weil nur dort das Access-Token liegt.
 - **Route-Gruppen:** `app/(auth)` bündelt Login/Register ohne URL-Segment. `app/dashboard` enthält das geschützte Kanban-Board.
-- **Route-Protection:** `frontend/middleware.ts` prüft Auth-Cookies und leitet unauthentifizierte Requests zur Login-Seite um.
-- **HTTP-Layer:** `lib/api.ts` exportiert eine zentrale `axios`-Instanz mit:
-  - Base-URL aus `NEXT_PUBLIC_API_URL`,
-  - Request-Interceptor zum Anhängen des Access-Tokens,
-  - Response-Interceptor, der bei `401` einen Refresh-Token-Roundtrip versucht und die Original-Request wiederholt.
-- **State:** keine globale Library — React Context für Auth-State, lokales `useState`/`useReducer` für UI-State. Server-State (Tasks) wird beim Page-Load gefetcht und im Board-Component gehalten.
-- **Styling:** Tailwind mit Dark-Mode (`class`-Strategie). Keine CSS-in-JS-Bibliothek.
+- **Route-Protection:** `app/dashboard/layout.tsx` leitet ohne Sitzung zur Anmeldung um und danach wieder zurück. Der eigentliche Schutz liegt in der API. Eine Prüfung im Next-Server ist nicht möglich, weil das Refresh-Cookie nur an `/api/auth` geht.
+- **HTTP-Layer:** `lib/api.ts` hängt das Access-Token an und versucht bei `401` einmal einen Refresh. Gleichzeitige Anfragen teilen sich diesen Refresh. `lib/errors.ts` übersetzt die englischen API-Meldungen.
+- **Demo:** `lib/demoApi.ts` erfüllt dieselbe Schnittstelle (`DataApi`), hält Änderungen aber nur im Arbeitsspeicher. Neue Endpunkte müssen in beiden Varianten ergänzt werden.
+- **State:** keine globale Library. React Context für Sitzung und Meldungen, `useResource` für geladene Daten, `useState` für den Rest. Suche und Filter stehen in der Adresse.
+- **Styling:** Tailwind mit Farb-Tokens als CSS-Variablen in `globals.css`. Petrol steht für Aktionen, Gelb nur für den heutigen Tag, Rot nur für überfällig oder fehlgeschlagen.
 - **Validation:** `react-hook-form` + `zod`-Resolver — Schemas werden mit dem Backend-Vertrag abgeglichen, sind aber separat definiert (Frontend-Schemas sind Untermengen der Backend-Schemas, weil das Frontend nur die für die UX nötigen Regeln kennt).
 
 ### Backend-Architektur
@@ -347,15 +327,17 @@ HTTP-Request
     ↓
 [body-parser, cookie-parser]
     ↓
-[route]                /api/auth, /api/tasks, /api/admin
-    ↓
-[validation-middleware]  zod-Schemas pro Endpoint
+[route]                /api/auth, /api/tasks, /api/sprints, /api/admin
     ↓
 [auth-middleware]        JWT-Verify + Blacklist-Check (für geschützte Routes)
     ↓
+[demo-middleware]        lehnt Schreibzugriffe des Demo-Kontos ab
+    ↓
+[validation-middleware]  zod-Schemas pro Endpoint
+    ↓
 [controller]             Request-Handling, Response-Shaping
     ↓
-[service]                Domain-Logik (z. B. SecurityService)
+[service]                Domain-Logik (z. B. SprintService)
     ↓
 [model]                  Mongoose-Operationen
     ↓
@@ -381,8 +363,13 @@ Trennlinie: **Controllers** kennen `req`/`res`, **Services** nicht. Damit bleibt
 - **Compound-Index** `{ owner: 1, createdAt: -1 }` für schnelle Owner-Queries
 - `timestamps: true` → automatische `createdAt`/`updatedAt`
 
+**`Sprint`**, **`StandupEntry`**, **`RetroItem`**
+- Regeln und Felder: siehe `docs/scrum-module-phase0.md`
+- Partieller Unique-Index: höchstens ein aktiver Sprint pro Konto
+- Unique-Index: ein Standup pro Konto, Sprint und Tag
+
 **`BlacklistedToken`** (`backend/src/models/BlacklistedToken.ts`)
-- Speichert revoked Tokens (Logout, Force-Logout durch Admin)
+- Speichert verbrauchte und widerrufene Tokens, nur als SHA-256-Hash
 - TTL-Index entfernt abgelaufene Einträge automatisch
 - Wird in jeder JWT-Verifikation als erstes geprüft
 
@@ -394,24 +381,23 @@ Trennlinie: **Controllers** kennen `req`/`res`, **Services** nicht. Damit bleibt
 ### Auth-Flow
 
 1. **Register:** `POST /api/auth/register` — zod-Validation (Komplexitätsanforderungen: 8+ Zeichen, Mix aus Gross/Klein/Zahl/Sonderzeichen), bcrypt-Hash, User-Insert.
-2. **Login:** `POST /api/auth/login` — Email lookup, `comparePassword`, bei Erfolg: Access-Token (kurzlebig, JWT im Response-Body) + Refresh-Token (langlebig, **HttpOnly-Cookie** mit `SameSite=Strict`, `Secure` in Production, `Path`-Restriction). Bei Fehlversuch: `incLoginAttempts` — ab 5 Fehlern progressiver Lockout (5 min → 15 min → 30 min → 24 h).
+2. **Login:** `POST /api/auth/login` — Email lookup, `comparePassword`, bei Erfolg: Access-Token (kurzlebig, JWT im Response-Body) + Refresh-Token (langlebig, **HttpOnly-Cookie** mit `SameSite=Strict`, `Secure` in Production, `Path`-Restriction). Bei Fehlversuch: `incLoginAttempts` — ab 5 Fehlern ist das Konto 15 Minuten gesperrt.
 3. **Protected Request:** Access-Token im `Authorization`-Header → `authMiddleware` verifiziert Signatur **und** prüft Blacklist → User in `req.user` verfügbar.
-4. **Refresh:** `POST /api/auth/refresh` — liest Refresh-Token aus Cookie, blacklistet altes, gibt neues Access-Token aus.
+4. **Refresh:** `POST /api/auth/refresh` liest das Refresh-Token aus dem Cookie, markiert es als verbraucht und gibt ein neues Access-Token samt neuem Cookie aus. Ein verbrauchtes Token beendet nach einer Schonfrist von 10 Sekunden alle Sitzungen des Kontos.
 5. **Logout:** `POST /api/auth/logout` — blacklisted aktuelles Access- und Refresh-Token, löscht Cookie.
 
 ### Security-Layer
 
 - **`helmet`** mit explizit gesetzter CSP, HSTS (Production), `X-Frame-Options`, Referrer-Policy.
-- **CORS** mit Origin-Whitelist aus `FRONTEND_URL`; `credentials: true` für Cookie-Auth.
+- **CORS** mit Origin-Whitelist aus `CLIENT_URL`; `credentials: true` für Cookie-Auth.
 - **Mehrstufiges Rate-Limiting** (`express-rate-limit`):
   - Generelle API: 100 Requests / 15 min / IP
   - Auth-Endpoints: 8 Requests / 8 min / IP
-  - Password-Reset: 3 Requests / 1 h / IP
   - Aktiv nur in Production (kein Reibungsverlust in Dev).
-- **Validation** mit `zod` an jedem Endpoint — sowohl Body, Query als auch Params.
+- **Validation** mit `zod` an jedem Endpoint — Body und Query.
 - **MongoDB-Schutz:** Mongoose-Schema-Validation, keine String-Konkatenation in Queries, Schema-`enum` für kontrollierte Wertebereiche.
 - **HTTPS-Enforcement** in Production via Redirect-Middleware.
 
 ---
 
-*Letzte Aktualisierung: 2026-05-15*
+*Letzte Aktualisierung: 2026-12-23*

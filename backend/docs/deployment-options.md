@@ -22,7 +22,7 @@ Das Backend ist also stack-seitig deployment-ready, braucht aber einen Host und 
 | Kriterium | Wert |
 |---|---|
 | **Kosten** | Free: 750h/Monat Compute (1 Web Service in einer Region 24/7 = 720h, passt knapp) |
-| **Cold Start** | **30-60 Sekunden** nach 15min Idle (Killer fuer Recruiter-Demos) |
+| **Cold Start** | **30-60 Sekunden** nach 15min Idle |
 | **MongoDB** | Externes Atlas (Free M0 Cluster) |
 | **Config-File** | `render.yaml` optional, alles ueber Web-UI moeglich |
 | **Deploy-Trigger** | Auto bei `git push origin main` |
@@ -32,7 +32,7 @@ Das Backend ist also stack-seitig deployment-ready, braucht aber einen Host und 
 
 **Pro**: Komplett kostenlos, GitHub-Integration trivial, eingebaute HTTPS.
 
-**Contra**: Cold-Start ist die Hauptlimitierung. Demo-Link kann fuer den ersten Klick eines Recruiters 30-60s laden — viele Recruiter brechen vorher ab.
+**Contra**: Cold-Start ist die Hauptlimitierung. Der erste Aufruf nach einer Pause dauert 30-60s.
 
 **Sample `render.yaml`**:
 ```yaml
@@ -131,40 +131,8 @@ primary_region = "fra"
 
 ## Empfehlung
 
-### Fuer Bewerbungs-Demos (jetzt): **Railway.app** ($5/Monat)
+- **Demo mit wenig Besuch:** Railway. Kein Cold Start, Auto-Deploy bei jedem Push, rund $5 pro Monat.
+- **Dauerbetrieb mit eigener Region:** Fly.io. Mehr Einrichtung, dafuer volle Kontrolle ueber Standort und Groesse.
+- **Nur zum Ausprobieren:** Render Free. Kostenlos, aber mit Cold Start.
 
-**Begruendung**:
-- Kein Cold-Start ist der entscheidende Faktor. Ein Recruiter klickt nicht 60 Sekunden auf einen "loading"-Spinner — er ist weg.
-- $5/Monat ist trivial im Verhaeltnis zu einer Bewerbung. Pro Monat eine Bewerbung amortisiert das hundertfach.
-- Git-Push-Auto-Deploy ist Standard, kein zusaetzlicher CI-Code noetig.
-
-### Fuer langfristige Eigennutzung (in 6+ Monaten): **Fly.io**
-
-**Begruendung**:
-- Wenn du dich mit Docker + IaC anfreundest: dauerhaft kostenlos, mehr Kontrolle, Edge-Regions.
-- Lehrwert: Docker, fly.toml, GitHub Actions sind transferierbare Skills.
-- Risiko: 1-2 Tage initialer Setup-Aufwand.
-
-### Nicht empfohlen (fuer dieses Backend): **Render.com**
-
-**Begruendung**:
-- Cold-Start killt Demo-Erfahrung
-- Free-Tier ist verlockend, aber Recruiter-Klick-Konversion ist wichtiger als $5 sparen
-
-## Naechste Schritte (Backlog, nicht jetzt)
-
-1. **MongoDB Atlas Free M0 Cluster** anlegen (https://www.mongodb.com/cloud/atlas/register) und Connection-String in eine sichere Quelle (PowerShell-Profile, Bitwarden, etc.) ablegen.
-2. **Railway-Account** mit GitHub-OAuth-Login. Repo `Alpsahin60/devtask-manager` verbinden. Env-Vars im Railway-Dashboard setzen (NICHT in Git).
-3. **`railway.json`** im Backend-Root anlegen mit obigem Sample.
-4. **Live-Test**: 1 Test-User registrieren, 1 Task anlegen, im Demo-Mode dann mit Showcase-Account ersetzen (siehe `demo-mode-spec.md` — separates Item).
-5. **CORS-Whitelist** anpassen: `CLIENT_URL` auf den Vercel-Frontend-URL setzen (frontend deployt auf Vercel, backend auf Railway → unterschiedliche Origins).
-
-## Kostentabelle (Jahres-Hochrechnung)
-
-| Option | $/Monat | $/Jahr | Setup-Stunden | Wartung |
-|---|---|---|---|---|
-| Render Free | 0 | 0 | 1-2 | gering, aber Cold-Start-Notice fuer Recruiter |
-| Railway Hobby | 5 | 60 | 1-2 | minimal |
-| Fly.io (Free, korrekt gesized) | 0 | 0 | 4-8 | mittel (Docker, CI) |
-
-Bei einer einzigen erfolgreichen Bewerbung mit $5k+ Salary-Differenz amortisiert Railway sich in unter einer Stunde.
+Preise und Limits vor der Entscheidung beim Anbieter pruefen, sie aendern sich.

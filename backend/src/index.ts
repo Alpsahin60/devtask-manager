@@ -36,12 +36,32 @@ app.use(securityHeaders);
 // Request size limiting to prevent large payload attacks
 app.use(requestSizeLimiter('10mb'));
 
-// Before CORS, so that rejected origins count as well.
+// CORS: allow requests from configured frontend origins
+const allowedOrigins = (process.env.CLIENT_URL ?? 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. curl, Postman)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new AppError('Origin not allowed', 403));
+      }
+    },
+    maxAge: 600, // browsers may reuse a preflight for ten minutes
+    credentials: true, // required for cookies to be sent cross-origin
+  })
+);
+
+// After CORS, so that the browser can read a 429 and preflights do not count.
 // Rate limiting is only applied in production — no interference during development
 if (isProduction()) {
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // limit each IP to 100 requests per windowMs
+    max: 600, // loading the board takes about 8 requests
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, message: 'Too many requests, please try again later' },
@@ -70,25 +90,6 @@ if (isProduction()) {
   app.use('/api/auth/forgot-password', passwordResetLimiter);
   app.use('/api/auth/reset-password', passwordResetLimiter);
 }
-
-// CORS: allow requests from configured frontend origins
-const allowedOrigins = (process.env.CLIENT_URL ?? 'http://localhost:3000')
-  .split(',')
-  .map((o) => o.trim());
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. curl, Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new AppError('Origin not allowed', 403));
-      }
-    },
-    credentials: true, // required for cookies to be sent cross-origin
-  })
-);
 
 // ─── Body Parsing ─────────────────────────────────────────────────────────────
 

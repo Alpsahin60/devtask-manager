@@ -2,6 +2,7 @@
 
 > Erstellt: 2026-05-19
 > Bezug: devtask-manager Backlog #8 (Phase 0 — Anforderungen + Datenmodell), #9 (Phase 1 — Backend Schema + APIs), #10 (Phase 2 — Frontend UI + State)
+> Status: Sprint, Standup, Review und Retro sind umgesetzt. Story-Points, Velocity und ein Sprint-Backlog mit zugeordneten Aufgaben sind offen.
 > Zweck: Roadmap-Skizze und Empfehlung zur Zerlegung in S/M-Tasks. **Kein Sprint-Coding** — diese drei Items sind XL und brauchen Refinement.
 
 ## Big Picture

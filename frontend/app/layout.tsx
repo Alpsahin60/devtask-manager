@@ -1,33 +1,33 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
-import { AuthProvider } from '@/components/auth/AuthProvider';
-import { ThemeProvider } from '@/hooks/useTheme';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AuthProvider } from '@/hooks/useAuth';
 import { ToastProvider } from '@/hooks/useToast';
-import { DemoBanner } from '@/components/ui/DemoBanner';
+import { THEME_SCRIPT } from '@/lib/themeScript';
 
-const inter = Inter({ subsets: ['latin'] });
+const sans = localFont({
+  src: './fonts/SofiaSansSemiCondensed.woff2',
+  weight: '100 900',
+  variable: '--font-sans',
+  adjustFontFallback: false,
+});
 
 export const metadata: Metadata = {
-  title: 'DevTask Manager',
-  description: 'A professional task management app built with Next.js and Node.js',
+  title: { default: 'DevTask Manager', template: '%s – DevTask Manager' },
+  description: 'Aufgabenboard mit Sprints, Standup und Retro für die eigene Arbeit.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 antialiased`}>
-        <ErrorBoundary>
-          <ThemeProvider>
-            <ToastProvider>
-              <AuthProvider>
-                <DemoBanner />
-                {children}
-              </AuthProvider>
-            </ToastProvider>
-          </ThemeProvider>
-        </ErrorBoundary>
+    // The script sets data-theme before React takes over.
+    <html lang="de-CH" className={sans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body>
+        <ToastProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

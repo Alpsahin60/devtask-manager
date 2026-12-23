@@ -1,91 +1,122 @@
 'use client';
 
 import { useDraggable } from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
-import { Task } from '@/types';
+import type { Task, TaskStatus } from '@/types';
+import { Icon } from '@/components/ui/Icon';
+import { Menu } from '@/components/ui/Menu';
+import { dayOf, formatDue, type Day } from '@/lib/dates';
+import { isOverdue, STATUSES, STATUS_LABEL } from '@/lib/tasks';
+import { PriorityMark } from './PriorityMark';
 
-interface TaskCardProps {
-  task: Task;
-  onEdit: () => void;
-  onDelete: () => void;
-  isDragging?: boolean;
-}
+const DueDate = ({ task, today }: { task: Task; today: Day }) => {
+  if (!task.deadline) return null;
+  const day = dayOf(task.deadline);
+  const isOpen = task.status !== 'done';
+  const text = formatDue(day, today);
 
-const PRIORITY_STYLES = {
-  high: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-  medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-  low: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  if (isOpen && day === today) {
+    return <span className="rounded-sm bg-today px-1.5 font-semibold text-on-today">{text}</span>;
+  }
+  if (isOverdue(task, today)) {
+    return <span className="font-semibold text-danger">überfällig, {text}</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Icon name="calendar" className="h-3.5 w-3.5" />
+      <span className="sr-only">Fällig</span>
+      {text}
+    </span>
+  );
 };
 
-export const TaskCard = ({ task, onEdit, onDelete, isDragging = false }: TaskCardProps) => {
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: task._id });
+const CardText = ({ task, today, children }: { task: Task; today: Day; children: React.ReactNode }) => (
+  <div className="min-w-0 flex-1 py-2.5 pl-3">
+    <h3 className="font-semibold leading-snug [overflow-wrap:anywhere]">{children}</h3>
+    {task.description && (
+      <p className="mt-0.5 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{task.description}</p>
+    )}
+    <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+      <PriorityMark priority={task.priority} />
+      <DueDate task={task} today={today} />
+    </p>
+  </div>
+);
 
-  const style = {
-    transform: CSS.Translate.toString(transform),
-  };
+const CARD = 'flex rounded bg-surface';
 
-  const isOverdue = task.deadline && new Date(task.deadline) < new Date() && task.status !== 'done';
+/** The copy that follows the pointer. */
+export const DraggedCard = ({ task, today }: { task: Task; today: Day }) => (
+  <div className={`${CARD} cursor-grabbing shadow-overlay`}>
+    <CardText task={task} today={today}>
+      {task.title}
+    </CardText>
+    <span className="w-9" />
+  </div>
+);
+
+export interface TaskActions {
+  onOpen: (task: Task) => void;
+  onMove: (task: Task, status: TaskStatus) => void;
+  onDelete: (task: Task) => void;
+}
+
+interface TaskCardProps extends TaskActions {
+  task: Task;
+  today: Day;
+}
+
+export const TaskCard = ({ task, today, onOpen, onMove, onDelete }: TaskCardProps) => {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
+    id: task._id,
+    data: { status: task.status },
+    attributes: { roleDescription: 'verschiebbare Aufgabe' },
+  });
+  // The mouse may grab the card anywhere, the keyboard needs one clear handle.
+  const { onKeyDown, ...pointerListeners } = listeners ?? {};
 
   return (
-    <div
+    <li
       ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
-      className={`bg-white dark:bg-gray-900 rounded-lg p-4 shadow-sm border border-gray-200 dark:border-gray-700 cursor-grab active:cursor-grabbing select-none transition-shadow ${
-        isDragging ? 'opacity-50 shadow-lg' : 'hover:shadow-md'
+      {...pointerListeners}
+      className={`${CARD} group relative border border-line hover:border-edge has-[[aria-expanded=true]]:z-10 ${
+        isDragging ? 'opacity-40' : ''
       }`}
     >
-      {/* Priority badge */}
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <span className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${PRIORITY_STYLES[task.priority]}`}>
-          {task.priority}
-        </span>
-
-        {/* Action buttons — stop propagation so drag isn't triggered */}
-        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-          <button
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onEdit}
-            className="p-1 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition rounded"
-            aria-label="Edit task"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-              <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-            </svg>
-          </button>
-          <button
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onDelete}
-            className="p-1 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition rounded"
-            aria-label="Delete task"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-          </button>
-        </div>
+      <CardText task={task} today={today}>
+        <button
+          type="button"
+          onClick={() => onOpen(task)}
+          className="text-left after:absolute after:inset-0 after:rounded focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-accent"
+        >
+          {task.title}
+        </button>
+      </CardText>
+      <div className="relative z-[1] flex flex-col p-0.5">
+        <Menu
+          buttonId={`menu-${task._id}`}
+          label={`Aktionen für ${task.title}`}
+          groups={[
+            STATUSES.filter((status) => status !== task.status).map((status) => ({
+              label: `Nach «${STATUS_LABEL[status]}» verschieben`,
+              onSelect: () => onMove(task, status),
+            })),
+            [
+              { label: 'Bearbeiten', onSelect: () => onOpen(task) },
+              { label: 'Löschen', onSelect: () => onDelete(task), isDanger: true },
+            ],
+          ]}
+        />
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          {...attributes}
+          onKeyDown={onKeyDown as React.KeyboardEventHandler | undefined}
+          aria-label={`${task.title} verschieben`}
+          className="hidden h-7 w-9 cursor-grab place-items-center rounded text-edge hover:text-ink group-hover:text-muted md:grid"
+        >
+          <Icon name="grip" />
+        </button>
       </div>
-
-      {/* Title */}
-      <h3 className="font-medium text-gray-900 dark:text-white text-sm leading-snug mb-1">
-        {task.title}
-      </h3>
-
-      {/* Description */}
-      {task.description && (
-        <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-2">
-          {task.description}
-        </p>
-      )}
-
-      {/* Deadline */}
-      {task.deadline && (
-        <p className={`text-xs mt-2 ${isOverdue ? 'text-red-500' : 'text-gray-400 dark:text-gray-500'}`}>
-          {isOverdue ? '⚠ ' : ''}
-          {new Date(task.deadline).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-        </p>
-      )}
-    </div>
+    </li>
   );
 };

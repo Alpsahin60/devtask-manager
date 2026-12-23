@@ -1,50 +1,40 @@
-import axios from 'axios';
-import {
-  ApiResponse,
-  AuthResponse,
-  Task,
-  Sprint,
-  SprintStatus,
-  ActiveSprintResponse,
-  StandupEntry,
-  RetroItem,
-  RetroGrouped,
-} from '@/types';
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
+import type { ApiResponse, DataApi, RetroCategory, RetroItem, User } from '@/types';
+import { AppError, describeError, UNREACHABLE } from './errors.ts';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api';
 
-const api = axios.create({
-  baseURL: BASE_URL,
-  withCredentials: true, // sends httpOnly cookies automatically
-});
+const client = axios.create({ baseURL: BASE_URL, withCredentials: true });
 
-// ─── Token Management ─────────────────────────────────────────────────────────
-
-// Access token is kept in memory (not localStorage) for XSS protection
+// Kept in memory only, so a script on the page cannot read it from storage.
 let accessToken: string | null = null;
+let handleSessionLost: () => void = () => {};
 
 export const setAccessToken = (token: string | null) => {
   accessToken = token;
 };
 
-// Attach access token to every request
-api.interceptors.request.use((config) => {
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`;
-  }
-  return config;
-});
+/** Called when the server no longer accepts the refresh cookie. */
+export const onSessionLost = (handler: () => void) => {
+  handleSessionLost = handler;
+};
+
+const toAppError = (error: unknown): AppError => {
+  if (error instanceof AppError) return error;
+  const response = (error as AxiosError<ApiResponse<unknown>>).response;
+  if (!response) return new AppError(UNREACHABLE, 0);
+  return new AppError(describeError(response.status, response.data?.message), response.status);
+};
 
 // Each refresh token works once, so parallel requests share a single refresh.
-let pendingRefresh: Promise<string> | null = null;
+let pendingRefresh: Promise<void> | null = null;
 
-export const refreshSession = (): Promise<string> => {
+export const refreshSession = (): Promise<void> => {
   pendingRefresh ??= axios
     .post<ApiResponse<{ accessToken: string }>>(`${BASE_URL}/auth/refresh`, {}, { withCredentials: true })
-    .then(({ data }) => {
-      if (!data.data?.accessToken) throw new Error('No access token in the response');
-      setAccessToken(data.data.accessToken);
-      return data.data.accessToken;
+    .then(({ data }) => setAccessToken(data.data?.accessToken ?? null))
+    .catch((error: unknown) => {
+      throw toAppError(error);
     })
     .finally(() => {
       pendingRefresh = null;
@@ -52,143 +42,86 @@ export const refreshSession = (): Promise<string> => {
   return pendingRefresh;
 };
 
-// These endpoints must never trigger a token refresh retry — doing so causes infinite loops
-const NO_RETRY_URLS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/me'];
+const send = async <T>(config: AxiosRequestConfig): Promise<T> => {
+  const attempt = () =>
+    client.request<ApiResponse<T>>({
+      ...config,
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    });
 
-api.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
-    const requestUrl: string = originalRequest?.url ?? '';
-
-    const shouldRetry =
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      !NO_RETRY_URLS.some((url) => requestUrl.includes(url));
-
-    if (shouldRetry) {
-      originalRequest._retry = true;
-      try {
-        originalRequest.headers.Authorization = `Bearer ${await refreshSession()}`;
-        return await api(originalRequest);
-      } catch {
-        setAccessToken(null);
-        if (typeof window !== 'undefined' &&
-            !window.location.pathname.startsWith('/login') &&
-            !window.location.pathname.startsWith('/register')) {
-          window.location.href = '/login';
-        }
-      }
-    }
-
-    return Promise.reject(error);
+  try {
+    return (await attempt()).data.data as T;
+  } catch (error) {
+    const isExpired = (error as AxiosError).response?.status === 401 && !config.url?.startsWith('/auth/');
+    if (!isExpired) throw toAppError(error);
   }
-);
 
-// ─── Auth API ─────────────────────────────────────────────────────────────────
+  try {
+    await refreshSession();
+    return (await attempt()).data.data as T;
+  } catch (error) {
+    const failure = toAppError(error);
+    if (failure.status === 401) {
+      setAccessToken(null);
+      handleSessionLost();
+    }
+    throw failure;
+  }
+};
+
+const get = <T>(url: string) => send<T>({ method: 'get', url });
+const post = <T>(url: string, data?: unknown) => send<T>({ method: 'post', url, data });
+const patch = <T>(url: string, data: unknown) => send<T>({ method: 'patch', url, data });
+const put = <T>(url: string, data: unknown) => send<T>({ method: 'put', url, data });
+// A deletion is sent when its undo period ends, which can be while the tab closes.
+const remove = (url: string) =>
+  send<void>({ method: 'delete', url, adapter: 'fetch', fetchOptions: { keepalive: true } });
+
+interface Session {
+  user: User;
+  accessToken: string;
+}
+
+const startSession = async (url: string, data?: unknown): Promise<User> => {
+  const session = await post<Session>(url, data);
+  setAccessToken(session.accessToken);
+  return session.user;
+};
 
 export const authApi = {
+  login: (email: string, password: string) => startSession('/auth/login', { email, password }),
   register: (name: string, email: string, password: string) =>
-    api.post<ApiResponse<AuthResponse>>('/auth/register', { name, email, password }),
-
-  login: (email: string, password: string) =>
-    api.post<ApiResponse<AuthResponse>>('/auth/login', { email, password }),
-
-  // Recruiter-facing one-click login for the seeded showcase account.
-  // No payload required; the backend looks up the user with isDemo = true.
-  demoLogin: () => api.post<ApiResponse<AuthResponse>>('/auth/demo-login'),
-
-  logout: () => api.post<ApiResponse<null>>('/auth/logout'),
-
-  me: () => api.get<ApiResponse<{ user: import('@/types').User }>>('/auth/me'),
+    startSession('/auth/register', { name, email, password }),
+  demo: () => startSession('/auth/demo-login'),
+  logout: () => post<void>('/auth/logout'),
+  me: async () => (await get<{ user: User }>('/auth/me')).user,
 };
 
-// ─── Tasks API ────────────────────────────────────────────────────────────────
-
-export const tasksApi = {
-  getAll: (filters?: { status?: string; priority?: string }) =>
-    api.get<ApiResponse<Task[]>>('/tasks', { params: filters }),
-
-  getById: (id: string) =>
-    api.get<ApiResponse<Task>>(`/tasks/${id}`),
-
-  create: (data: Partial<Task>) =>
-    api.post<ApiResponse<Task>>('/tasks', data),
-
-  update: (id: string, data: Partial<Task>) =>
-    api.patch<ApiResponse<Task>>(`/tasks/${id}`, data),
-
-  delete: (id: string) =>
-    api.delete<ApiResponse<null>>(`/tasks/${id}`),
+export const httpApi: DataApi = {
+  tasks: {
+    list: () => get('/tasks'),
+    create: (input) => post('/tasks', input),
+    update: (id, changes) => patch(`/tasks/${id}`, changes),
+    remove: (id) => remove(`/tasks/${id}`),
+  },
+  sprints: {
+    list: () => get('/sprints'),
+    get: (id) => get(`/sprints/${encodeURIComponent(id)}`),
+    create: (input) => post('/sprints', input),
+    update: (id, changes) => patch(`/sprints/${id}`, changes),
+    remove: (id) => remove(`/sprints/${id}`),
+  },
+  standups: {
+    list: (sprintId) => get(`/sprints/${encodeURIComponent(sprintId)}/standups`),
+    save: (sprintId, input) => put(`/sprints/${sprintId}/standups`, input),
+  },
+  retro: {
+    list: async (sprintId) =>
+      Object.values(
+        await get<Record<RetroCategory, RetroItem[]>>(`/sprints/${encodeURIComponent(sprintId)}/retro`)
+      ).flat(),
+    create: (sprintId, input) => post(`/sprints/${sprintId}/retro`, input),
+    update: (sprintId, id, changes) => patch(`/sprints/${sprintId}/retro/${id}`, changes),
+    remove: (sprintId, id) => remove(`/sprints/${sprintId}/retro/${id}`),
+  },
 };
-
-// ─── Scrum API ────────────────────────────────────────────────────────────────
-
-export interface CreateSprintPayload {
-  name: string;
-  goal?: string;
-  startDate: string;
-  endDate: string;
-}
-
-export interface UpdateSprintPayload {
-  name?: string;
-  goal?: string;
-  startDate?: string;
-  endDate?: string;
-  status?: SprintStatus;
-  reviewNotes?: string;
-}
-
-export interface UpsertStandupPayload {
-  date: string;
-  yesterday?: string;
-  today?: string;
-  blockers?: string;
-}
-
-export interface CreateRetroItemPayload {
-  category: 'mad' | 'sad' | 'glad';
-  content: string;
-}
-
-export const sprintsApi = {
-  getAll: (filters?: { status?: SprintStatus }) =>
-    api.get<ApiResponse<Sprint[]>>('/sprints', { params: filters }),
-
-  getActive: () =>
-    api.get<ApiResponse<ActiveSprintResponse | null>>('/sprints/active'),
-
-  getById: (id: string) =>
-    api.get<ApiResponse<Sprint>>(`/sprints/${id}`),
-
-  create: (data: CreateSprintPayload) =>
-    api.post<ApiResponse<Sprint>>('/sprints', data),
-
-  update: (id: string, data: UpdateSprintPayload) =>
-    api.patch<ApiResponse<Sprint>>(`/sprints/${id}`, data),
-
-  delete: (id: string) =>
-    api.delete<ApiResponse<null>>(`/sprints/${id}`),
-};
-
-export const standupsApi = {
-  list: (sprintId: string) =>
-    api.get<ApiResponse<StandupEntry[]>>(`/sprints/${sprintId}/standups`),
-
-  upsert: (sprintId: string, data: UpsertStandupPayload) =>
-    api.put<ApiResponse<StandupEntry>>(`/sprints/${sprintId}/standups`, data),
-};
-
-export const retroApi = {
-  list: (sprintId: string) =>
-    api.get<ApiResponse<RetroGrouped>>(`/sprints/${sprintId}/retro`),
-
-  create: (sprintId: string, data: CreateRetroItemPayload) =>
-    api.post<ApiResponse<RetroItem>>(`/sprints/${sprintId}/retro`, data),
-
-  delete: (sprintId: string, itemId: string) =>
-    api.delete<ApiResponse<null>>(`/sprints/${sprintId}/retro/${itemId}`),
-};
-
-export default api;
