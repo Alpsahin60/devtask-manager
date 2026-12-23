@@ -7,6 +7,7 @@ export interface JwtPayload {
   userId: string;
   email: string;
   isDemo?: boolean;
+  iat?: number;
 }
 
 // Extends Express Request to carry the authenticated user after JWT verification

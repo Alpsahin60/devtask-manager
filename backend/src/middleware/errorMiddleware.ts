@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
-import { MongoServerError } from 'mongodb';
+import mongoose from 'mongoose';
+
+const { MongoServerError } = mongoose.mongo;
 
 /**
  * Custom application error — attach an HTTP status code to any thrown error.
@@ -32,7 +34,7 @@ export const errorHandler = (
     res.status(422).json({
       success: false,
       message: 'Validation failed',
-      errors: err.errors.map((e) => ({
+      errors: err.issues.map((e) => ({
         field: e.path.join('.'),
         message: e.message,
       })),
@@ -47,6 +49,12 @@ export const errorHandler = (
       success: false,
       message: `${field.charAt(0).toUpperCase() + field.slice(1)} already exists`,
     });
+    return;
+  }
+
+  // Malformed ids or filter values → client error, not a server fault
+  if (err instanceof mongoose.Error.CastError) {
+    res.status(400).json({ success: false, message: 'Invalid identifier or value' });
     return;
   }
 

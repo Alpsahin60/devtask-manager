@@ -2,7 +2,7 @@ import { Response, NextFunction } from 'express';
 import { Task } from '../models/Task';
 import { AppError } from '../middleware/errorMiddleware';
 import { AuthRequest } from '../types';
-import type { CreateTaskInput, UpdateTaskInput } from '../schemas/taskSchemas';
+import type { CreateTaskInput, UpdateTaskInput, TaskListQueryInput } from '../schemas/taskSchemas';
 
 // Validation schemas live in schemas/taskSchemas.ts — single source of truth.
 // Routes apply them via validate(); controllers consume the inferred types
@@ -17,7 +17,7 @@ import type { CreateTaskInput, UpdateTaskInput } from '../schemas/taskSchemas';
  */
 export const getTasks = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { status, priority } = req.query;
+    const { status, priority } = req.query as TaskListQueryInput;
 
     // Build filter dynamically — only include defined query params
     const filter: Record<string, unknown> = { owner: req.user?.userId };
@@ -93,7 +93,7 @@ export const updateTask = async (req: AuthRequest, res: Response, next: NextFunc
     const task = await Task.findOneAndUpdate(
       { _id: req.params.id, owner: req.user?.userId },
       data,
-      { new: true, runValidators: true } // return updated doc, run schema validators
+      { returnDocument: 'after', runValidators: true } // return updated doc, run schema validators
     );
 
     if (!task) {

@@ -1,10 +1,15 @@
-import mongoose, { Schema, Document, Model, FilterQuery } from 'mongoose';
+import { createHash } from 'crypto';
+import mongoose, { Schema, Document, Model } from 'mongoose';
+
+// Only a hash is stored, so a database leak does not expose usable tokens.
+const hashToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex');
 
 /**
  * Interface for JWT Token Blacklist documents
  */
 export interface IBlacklistedToken extends Document {
-  token: string;          // The blacklisted JWT token
+  token: string;          // SHA-256 hash of the blacklisted JWT
   tokenType: 'access' | 'refresh';  // Type of token
   userId: string;         // User ID associated with the token
   reason: string;         // Reason for blacklisting
@@ -18,7 +23,6 @@ export interface IBlacklistedToken extends Document {
 interface IBlacklistedTokenModel extends Model<IBlacklistedToken> {
   addToBlacklist(token: string, tokenType: 'access' | 'refresh', userId: string, reason: string, expiresAt: Date): Promise<IBlacklistedToken>;
   isBlacklisted(token: string): Promise<boolean>;
-  blacklistUserTokens(userId: string, tokenType?: 'access' | 'refresh', reason?: string): Promise<number>;
   cleanupExpired(): Promise<number>;
 }
 
@@ -88,7 +92,7 @@ BlacklistedTokenSchema.statics.addToBlacklist = async function(
 ): Promise<IBlacklistedToken> {
   try {
     return await this.create({
-      token,
+      token: hashToken(token),
       tokenType,
       userId,
       reason,
@@ -99,38 +103,19 @@ BlacklistedTokenSchema.statics.addToBlacklist = async function(
     // Handle duplicate token errors gracefully — MongoDB duplicate-key error has code 11000
     if (error instanceof Error && 'code' in error && (error as Error & { code?: number }).code === 11000) {
       // Token already blacklisted, return existing record
-      return await this.findOne({ token });
+      return await this.findOne({ token: hashToken(token) });
     }
     throw error;
   }
 };
 
 BlacklistedTokenSchema.statics.isBlacklisted = async function(token: string): Promise<boolean> {
-  const blacklistedToken = await this.findOne({ token });
+  // Entries written before hashing was introduced still hold the raw token;
+  // they disappear through the TTL index within the refresh token lifetime.
+  const blacklistedToken = await this.findOne({
+    token: { $in: [hashToken(token), token] },
+  });
   return !!blacklistedToken;
-};
-
-BlacklistedTokenSchema.statics.blacklistUserTokens = async function(
-  userId: string,
-  tokenType?: 'access' | 'refresh',
-  reason: string = 'user_action'
-): Promise<number> {
-  const filter: FilterQuery<IBlacklistedToken> = { userId };
-  if (tokenType) {
-    filter.tokenType = tokenType;
-  }
-  
-  // Note: This method assumes you have a way to identify all tokens for a user
-  // In practice, you might need to store active tokens or implement a different approach
-  const result = await this.updateMany(
-    filter,
-    { 
-      reason,
-      blacklistedAt: new Date()
-    }
-  );
-  
-  return result.modifiedCount;
 };
 
 BlacklistedTokenSchema.statics.cleanupExpired = async function(): Promise<number> {
@@ -152,7 +137,7 @@ BlacklistedTokenSchema.methods.isExpired = function(): boolean {
 /**
  * Pre-save middleware
  */
-BlacklistedTokenSchema.pre<IBlacklistedToken>('save', function(next) {
+BlacklistedTokenSchema.pre<IBlacklistedToken>('save', function () {
   // Ensure blacklistedAt is set
   if (!this.blacklistedAt) {
     this.blacklistedAt = new Date();
@@ -160,10 +145,8 @@ BlacklistedTokenSchema.pre<IBlacklistedToken>('save', function(next) {
   
   // Validate that expiresAt is in the future
   if (this.expiresAt <= new Date()) {
-    return next(new Error('Cannot blacklist an already expired token'));
+    throw new Error('Cannot blacklist an already expired token');
   }
-  
-  next();
 });
 
 export const BlacklistedToken = mongoose.model<IBlacklistedToken, IBlacklistedTokenModel>('BlacklistedToken', BlacklistedTokenSchema);
@@ -194,26 +177,6 @@ export class TokenBlacklistService {
   }
 
   /**
-   * Blacklist all tokens for a specific user
-   */
-  static async blacklistAllUserTokens(
-    userId: string,
-    reason: string = 'logout'
-  ): Promise<number> {
-    return await BlacklistedToken.blacklistUserTokens(userId, undefined, reason);
-  }
-
-  /**
-   * Blacklist all refresh tokens for a user (e.g., on password change)
-   */
-  static async blacklistUserRefreshTokens(
-    userId: string,
-    reason: string = 'password_change'
-  ): Promise<number> {
-    return await BlacklistedToken.blacklistUserTokens(userId, 'refresh', reason);
-  }
-
-  /**
    * Get blacklisted tokens for a user (for debugging/monitoring)
    */
   static async getUserBlacklistedTokens(
@@ -223,6 +186,7 @@ export class TokenBlacklistService {
     const tokens = await BlacklistedToken.find({ userId })
       .sort({ blacklistedAt: -1 })
       .limit(limit)
+      .select('-token')
       .lean()
     return tokens as unknown as IBlacklistedToken[]
   }

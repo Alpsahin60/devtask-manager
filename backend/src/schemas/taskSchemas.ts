@@ -15,3 +15,11 @@ export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
 export const updateTaskSchema = createTaskSchema.partial();
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+
+// Restricts the list filters to known values, so query operators such as
+// ?status[$ne]=done never reach the database.
+export const taskListQuerySchema = z.object({
+  status: z.enum(['todo', 'in-progress', 'done']).optional(),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+});
+export type TaskListQueryInput = z.infer<typeof taskListQuerySchema>;

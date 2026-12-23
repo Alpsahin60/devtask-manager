@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 
 import { connectDatabase } from './config/database';
+import { assertSecureConfig, trustedProxyHops } from './config/security';
 import { errorHandler } from './middleware/errorMiddleware';
 import { 
   securityHeaders, 
@@ -18,7 +19,10 @@ import taskRoutes from './routes/taskRoutes';
 import adminRoutes from './routes/adminRoutes';
 import sprintRoutes from './routes/sprintRoutes';
 
+assertSecureConfig();
+
 const app = express();
+app.set('trust proxy', trustedProxyHops());
 const PORT = process.env.PORT ?? 5000;
 
 // ─── Security Middleware ──────────────────────────────────────────────────────

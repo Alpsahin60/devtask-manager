@@ -13,6 +13,8 @@ export interface IUserDocument extends Document {
   loginAttempts: number;
   lastFailedLogin?: Date;
   passwordChangedAt: Date;
+  // Refresh tokens issued before this moment are rejected (forced logout)
+  sessionsInvalidBefore?: Date;
   // 2FA fields (future enhancement)
   twoFactorSecret?: string;
   twoFactorEnabled: boolean;
@@ -78,6 +80,10 @@ const userSchema = new Schema<IUserDocument>(
       type: Date,
       default: Date.now,
     },
+    sessionsInvalidBefore: {
+      type: Date,
+      required: false,
+    },
     // 2FA fields (for future enhancement)
     twoFactorSecret: {
       type: String,
@@ -100,12 +106,11 @@ const userSchema = new Schema<IUserDocument>(
 );
 
 // Hash password before saving — only when it has been modified
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
 
   const salt = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
-  next();
 });
 
 // Instance method to verify password during login

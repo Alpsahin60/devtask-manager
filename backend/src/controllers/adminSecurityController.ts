@@ -17,7 +17,7 @@ type UserActionResult =
   | { accountUnlocked: true }
   | { accountLocked: true }
   | { attemptsReset: true }
-  | { tokensBlacklisted: number }
+  | { sessionsRevoked: true }
   | Record<string, never>;
 
 type UserSecurityStats = {
@@ -63,13 +63,13 @@ export const requireAdmin = async (req: AuthRequest, _res: Response, next: NextF
       throw new AppError('User not found', 404);
     }
 
-    // Check if user has admin role (you may need to add this field to User model)
-    // For now, checking if user is the first registered user or has admin email
-    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim());
-    const isFirstUser = await User.countDocuments() === 1;
-    const isAdminEmail = adminEmails.includes(user.email);
-    
-    if (!isFirstUser && !isAdminEmail) {
+    // Admin rights come only from ADMIN_EMAILS. Demo accounts never qualify.
+    const adminEmails = (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (user.isDemo || !adminEmails.includes(user.email)) {
       throw new AppError('Admin access required', 403);
     }
 
@@ -107,7 +107,7 @@ export const getSecurityDashboard = async (_req: AuthRequest, res: Response, nex
         userId: event.userId,
         email: event.email,
         ipAddress: event.ipAddress,
-        timestamp: event.createdAt,
+        timestamp: event.timestamp,
         severity: getEventSeverity(event.eventType)
       })),
       suspiciousActivities,
@@ -213,6 +213,7 @@ export const performUserAction = async (req: AuthRequest, res: Response, next: N
       case 'lock':
         targetUser.isLocked = true;
         targetUser.lockedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+        targetUser.sessionsInvalidBefore = new Date();
         await targetUser.save();
         result = { accountLocked: true };
         break;
@@ -223,11 +224,10 @@ export const performUserAction = async (req: AuthRequest, res: Response, next: N
         break;
 
       case 'force-logout': {
-        const blacklistedCount = await TokenBlacklistService.blacklistAllUserTokens(
-          userId,
-          'admin_revocation'
-        );
-        result = { tokensBlacklisted: blacklistedCount };
+        // Refresh tokens stop working at once; access tokens expire on their own.
+        targetUser.sessionsInvalidBefore = new Date();
+        await targetUser.save();
+        result = { sessionsRevoked: true };
         break;
       }
 
@@ -321,7 +321,7 @@ function getEventSeverity(eventType: string): 'low' | 'medium' | 'high' | 'criti
     logout_success: 'low',
     registration_success: 'low',
     token_refresh_success: 'low',
-    login_failed: 'medium',
+    login_failure: 'medium',
     token_refresh_failed: 'medium',
     registration_failed: 'medium',
     account_locked: 'high',

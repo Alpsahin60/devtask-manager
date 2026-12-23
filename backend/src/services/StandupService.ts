@@ -75,7 +75,7 @@ export class StandupService {
     const entry = await StandupEntry.findOneAndUpdate(
       { owner: ownerId, sprintId: sprint._id, date },
       { $set: update },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
     return entry;
   }

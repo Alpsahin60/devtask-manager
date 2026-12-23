@@ -1,5 +1,5 @@
 import { Request } from 'express';
-import type { FilterQuery, Types } from 'mongoose';
+import type { QueryFilter, Types } from 'mongoose';
 import { SecurityEvent, ISecurityEvent, ISecurityEventDocument } from '../models/SecurityEvent';
 
 export interface SecurityEventData {
@@ -17,8 +17,6 @@ export interface SecurityEventData {
 // Shape of a security event after `.lean()` — plain object, no Mongoose methods
 type LeanSecurityEvent = ISecurityEvent & {
   _id: Types.ObjectId;
-  createdAt?: Date;
-  updatedAt?: Date;
 };
 
 // Aggregation result shapes
@@ -160,7 +158,7 @@ export class SecurityService {
    */
   static async getRecentSecurityEvents(limit: number = 10): Promise<LeanSecurityEvent[]> {
     return await SecurityEvent.find()
-      .sort({ createdAt: -1 })
+      .sort({ timestamp: -1 })
       .limit(limit)
       .lean<LeanSecurityEvent[]>();
   }
@@ -170,9 +168,9 @@ export class SecurityService {
    */
   static async getSuspiciousActivities(limit: number = 5): Promise<SuspiciousActivityRow[]> {
     const suspiciousEvents = await SecurityEvent.find({
-      eventType: { $in: ['login_failed', 'account_locked', 'suspicious_activity'] }
+      eventType: { $in: ['login_failure', 'account_locked', 'suspicious_activity'] }
     })
-    .sort({ createdAt: -1 })
+    .sort({ timestamp: -1 })
     .limit(limit)
     .lean<LeanSecurityEvent[]>();
 
@@ -198,22 +196,22 @@ export class SecurityService {
     page: number;
     limit: number;
   }): Promise<LeanSecurityEvent[]> {
-    const query: FilterQuery<ISecurityEventDocument> = {};
+    const query: QueryFilter<ISecurityEventDocument> = {};
 
     if (filter.userId) query.userId = filter.userId;
     if (filter.eventType) query.eventType = filter.eventType as ISecurityEventDocument['eventType'];
     if (filter.ipAddress) query.ipAddress = filter.ipAddress;
     if (filter.startDate || filter.endDate) {
-      const createdAtRange: { $gte?: Date; $lte?: Date } = {};
-      if (filter.startDate) createdAtRange.$gte = filter.startDate;
-      if (filter.endDate) createdAtRange.$lte = filter.endDate;
-      query.createdAt = createdAtRange;
+      const timestampRange: { $gte?: Date; $lte?: Date } = {};
+      if (filter.startDate) timestampRange.$gte = filter.startDate;
+      if (filter.endDate) timestampRange.$lte = filter.endDate;
+      query.timestamp = timestampRange;
     }
 
     const skip = (filter.page - 1) * filter.limit;
 
     return await SecurityEvent.find(query)
-      .sort({ createdAt: -1 })
+      .sort({ timestamp: -1 })
       .skip(skip)
       .limit(filter.limit)
       .lean<LeanSecurityEvent[]>();
@@ -223,12 +221,12 @@ export class SecurityService {
    * Get distinct users from security events
    */
   static async getDistinctUsersFromEvents(
-    eventTypes: string[], 
+    eventTypes: ISecurityEvent['eventType'][],
     since: Date
   ): Promise<string[]> {
     const result = await SecurityEvent.distinct('userId', {
       eventType: { $in: eventTypes },
-      createdAt: { $gte: since },
+      timestamp: { $gte: since },
       userId: { $ne: null }
     });
 
@@ -242,14 +240,14 @@ export class SecurityService {
     const trends = await SecurityEvent.aggregate<DailyTrendBucket>([
       {
         $match: {
-          eventType: { $in: ['login_success', 'login_failed'] },
-          createdAt: { $gte: startDate, $lte: endDate }
+          eventType: { $in: ['login_success', 'login_failure'] },
+          timestamp: { $gte: startDate, $lte: endDate }
         }
       },
       {
         $group: {
           _id: {
-            date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
             type: '$eventType'
           },
           count: { $sum: 1 }
@@ -268,7 +266,7 @@ export class SecurityService {
    */
   static async getErrorTrends(startDate: Date, endDate: Date): Promise<DailyTrendBucket[]> {
     const errorTypes = [
-      'login_failed',
+      'login_failure',
       'token_refresh_failed',
       'registration_failed',
       'account_locked'
@@ -278,13 +276,13 @@ export class SecurityService {
       {
         $match: {
           eventType: { $in: errorTypes },
-          createdAt: { $gte: startDate, $lte: endDate }
+          timestamp: { $gte: startDate, $lte: endDate }
         }
       },
       {
         $group: {
           _id: {
-            date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
             type: '$eventType'
           },
           count: { $sum: 1 }
@@ -307,7 +305,7 @@ export class SecurityService {
     return await SecurityEvent.aggregate<TopIPBucket>([
       {
         $match: {
-          createdAt: { $gte: startDate, $lte: endDate },
+          timestamp: { $gte: startDate, $lte: endDate },
           ipAddress: { $ne: null }
         }
       },
@@ -315,7 +313,7 @@ export class SecurityService {
         $group: {
           _id: '$ipAddress',
           count: { $sum: 1 },
-          lastSeen: { $max: '$createdAt' },
+          lastSeen: { $max: '$timestamp' },
           eventTypes: { $addToSet: '$eventType' }
         }
       },
@@ -335,7 +333,7 @@ export class SecurityService {
     return await SecurityEvent.aggregate<EventTypeBucket>([
       {
         $match: {
-          createdAt: { $gte: startDate, $lte: endDate }
+          timestamp: { $gte: startDate, $lte: endDate }
         }
       },
       {
@@ -358,7 +356,7 @@ export class SecurityService {
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
     const result = await SecurityEvent.deleteMany({
-      createdAt: { $lt: cutoffDate }
+      timestamp: { $lt: cutoffDate }
     });
 
     return result.deletedCount;
@@ -372,17 +370,17 @@ export class SecurityService {
     startDate.setDate(startDate.getDate() - days);
 
     const [totalEvents, eventTypes, dailyStats] = await Promise.all([
-      SecurityEvent.countDocuments({ createdAt: { $gte: startDate } }),
+      SecurityEvent.countDocuments({ timestamp: { $gte: startDate } }),
       SecurityEvent.aggregate<EventTypeBucket>([
-        { $match: { createdAt: { $gte: startDate } } },
+        { $match: { timestamp: { $gte: startDate } } },
         { $group: { _id: '$eventType', count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
       SecurityEvent.aggregate<DailyCountBucket>([
-        { $match: { createdAt: { $gte: startDate } } },
+        { $match: { timestamp: { $gte: startDate } } },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
             count: { $sum: 1 }
           }
         },

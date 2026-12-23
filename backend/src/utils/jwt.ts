@@ -12,7 +12,7 @@ export const generateAccessToken = (payload: JwtPayload): string => {
 
   if (!secret) throw new Error('JWT_ACCESS_SECRET is not defined');
 
-  return jwt.sign(payload, secret, { expiresIn } as jwt.SignOptions);
+  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256' } as jwt.SignOptions);
 };
 
 /**
@@ -25,7 +25,7 @@ export const generateRefreshToken = (payload: JwtPayload): string => {
 
   if (!secret) throw new Error('JWT_REFRESH_SECRET is not defined');
 
-  return jwt.sign(payload, secret, { expiresIn } as jwt.SignOptions);
+  return jwt.sign(payload, secret, { expiresIn, algorithm: 'HS256' } as jwt.SignOptions);
 };
 
 /**
@@ -42,7 +42,7 @@ export const verifyAccessToken = async (token: string): Promise<JwtPayload> => {
     throw new Error('Token has been revoked');
   }
 
-  return jwt.verify(token, secret) as JwtPayload;
+  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
 };
 
 /**
@@ -59,7 +59,7 @@ export const verifyRefreshToken = async (token: string): Promise<JwtPayload> => 
     throw new Error('Token has been revoked');
   }
 
-  return jwt.verify(token, secret) as JwtPayload;
+  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
 };
 
 /**
@@ -70,7 +70,7 @@ export const verifyAccessTokenSync = (token: string): JwtPayload => {
   const secret = process.env.JWT_ACCESS_SECRET;
   if (!secret) throw new Error('JWT_ACCESS_SECRET is not defined');
 
-  return jwt.verify(token, secret) as JwtPayload;
+  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
 };
 
 /**
@@ -81,7 +81,7 @@ export const verifyRefreshTokenSync = (token: string): JwtPayload => {
   const secret = process.env.JWT_REFRESH_SECRET;
   if (!secret) throw new Error('JWT_REFRESH_SECRET is not defined');
 
-  return jwt.verify(token, secret) as JwtPayload;
+  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
 };
 
 /**

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { randomBytes } from 'crypto';
 import mongoose, { Types } from 'mongoose';
 import { User } from '../models/User';
 import { Task } from '../models/Task';
@@ -17,11 +18,11 @@ import { RetroItem } from '../models/RetroItem';
 // Env overrides:
 //   DEMO_USER_EMAIL     default: demo@devtask-manager.app
 //   DEMO_USER_NAME      default: Demo User
-//   DEMO_USER_PASSWORD  default: DemoShowcase2026!
+//   DEMO_USER_PASSWORD  default: random, because the demo login needs no password
 
 const DEMO_EMAIL = process.env.DEMO_USER_EMAIL ?? 'demo@devtask-manager.app';
 const DEMO_NAME = process.env.DEMO_USER_NAME ?? 'Demo User';
-const DEMO_PASSWORD = process.env.DEMO_USER_PASSWORD ?? 'DemoShowcase2026!';
+const DEMO_PASSWORD = process.env.DEMO_USER_PASSWORD ?? randomBytes(24).toString('base64url');
 
 const MS_DAY = 24 * 60 * 60 * 1000;
 

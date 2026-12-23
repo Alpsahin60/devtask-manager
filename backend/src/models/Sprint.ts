@@ -38,21 +38,6 @@ const sprintSchema = new Schema<ISprintDocument>(
     endDate: {
       type: Date,
       required: [true, 'Sprint end date is required'],
-      validate: [
-        {
-          validator: function (this: ISprintDocument, value: Date) {
-            return value > this.startDate;
-          },
-          message: 'Sprint end date must be after start date',
-        },
-        {
-          validator: function (this: ISprintDocument, value: Date) {
-            const diff = value.getTime() - this.startDate.getTime();
-            return diff <= MAX_SPRINT_DAYS * MS_PER_DAY;
-          },
-          message: `Sprint length cannot exceed ${MAX_SPRINT_DAYS} days`,
-        },
-      ],
     },
     status: {
       type: String,
@@ -83,5 +68,13 @@ const sprintSchema = new Schema<ISprintDocument>(
 // Compound indexes for the two main query shapes
 sprintSchema.index({ owner: 1, status: 1 });
 sprintSchema.index({ owner: 1, startDate: -1 });
+
+sprintSchema.path('endDate').validate(function (this: ISprintDocument, value: Date) {
+  return value > this.startDate;
+}, 'Sprint end date must be after start date');
+
+sprintSchema.path('endDate').validate(function (this: ISprintDocument, value: Date) {
+  return value.getTime() - this.startDate.getTime() <= MAX_SPRINT_DAYS * MS_PER_DAY;
+}, `Sprint length cannot exceed ${MAX_SPRINT_DAYS} days`);
 
 export const Sprint = mongoose.model<ISprintDocument>('Sprint', sprintSchema);

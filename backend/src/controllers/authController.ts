@@ -173,7 +173,9 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
       eventType: 'login_success',
     });
 
-    const payload = { userId: user._id.toString(), email: user.email };
+    // The demo password may be known, so the read-only flag has to come from
+    // the account itself and not from the login route that was used.
+    const payload = { userId: user._id.toString(), email: user.email, isDemo: user.isDemo };
     const accessToken = generateAccessToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
@@ -187,6 +189,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
           id: user._id, 
           name: user.name, 
           email: user.email,
+          isDemo: user.isDemo,
           twoFactorEnabled: user.twoFactorEnabled 
         },
         accessToken,
@@ -234,6 +237,14 @@ export const refresh = async (req: Request, res: Response, next: NextFunction): 
         throw new AppError('User not found', 401);
       }
 
+      // Reject sessions that an admin has ended (forced logout / lock)
+      if (
+        user.sessionsInvalidBefore &&
+        (decoded.iat ?? 0) * 1000 < user.sessionsInvalidBefore.getTime()
+      ) {
+        throw new AppError('Session has been revoked', 401);
+      }
+
       // Check for suspicious activity first
       const isSuspicious = await SecurityService.checkSuspiciousActivity(user.email, clientInfo.ipAddress);
       if (isSuspicious) {
@@ -248,7 +259,7 @@ export const refresh = async (req: Request, res: Response, next: NextFunction): 
         throw new AppError('Suspicious activity detected. Please try again later.', 429);
       }
 
-      const payload = { userId: user._id.toString(), email: user.email };
+      const payload = { userId: user._id.toString(), email: user.email, isDemo: user.isDemo };
       const accessToken = generateAccessToken(payload);
 
       // Log successful token refresh

@@ -9,7 +9,7 @@ import {
   updateTask,
   deleteTask,
 } from '../controllers/taskController';
-import { createTaskSchema, updateTaskSchema } from '../schemas/taskSchemas';
+import { createTaskSchema, updateTaskSchema, taskListQuerySchema } from '../schemas/taskSchemas';
 
 const router = Router();
 
@@ -18,7 +18,7 @@ router.use(protect);
 
 router
   .route('/')
-  .get(getTasks)
+  .get(validate(taskListQuerySchema, 'query'), getTasks)
   .post(requireNotDemo, validate(createTaskSchema), createTask);
 
 router
